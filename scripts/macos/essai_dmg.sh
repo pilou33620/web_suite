@@ -10,7 +10,7 @@ faux=$(mktemp -d)       # un faux « open » : l'essai n'ouvre ni Terminal ni na
 journal="$maison/journal.txt"
 
 fin() {
-  pkill -f "$maison/WEB_SUITE" 2>/dev/null || true
+  pkill -f "bin/web_(suite|cao|antenna|3d)" 2>/dev/null || true
   hdiutil detach "$vol" -quiet 2>/dev/null || true
 }
 trap fin EXIT
@@ -66,7 +66,7 @@ for port in 8000 8732 8139; do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")
   [ "$code" = 200 ] || echec "l'outil du port $port répond $code"
 done
-pkill -f "$maison/WEB_SUITE"; sleep 2
+pkill -f "bin/web_(suite|cao|antenna|3d)" || true; sleep 2
 
 echo "== Mode réseau : HTTPS avec l'openssl de macOS (LibreSSL)"
 /usr/bin/openssl version
