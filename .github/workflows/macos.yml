@@ -1,0 +1,87 @@
+name: macOS
+
+# Sur un vrai Mac (Apple Silicon) :
+# - essais : les tests Rust des quatre dépôts (la même branche que celle-ci quand elle existe) ;
+# - dmg : WEB_SUITE-macos-aarch64.dmg fabriqué depuis la dernière archive complète, puis éprouvé
+#   (scripts/macos/essai_dmg.sh : installation, lanceur et outils démarrés, HTTPS). Publié avec
+#   les autres exécutables quand il est fait sur main (après chaque archive complète).
+on:
+  push:
+    branches: [main, "claude/**"]
+  workflow_run:
+    workflows: [archive complète]
+    types: [completed]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  essais:
+    if: github.event_name != 'workflow_run'
+    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        depot: [web_suite, WEB_CAO, WEB_ANTENNA, WEB_3D]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Les quatre dépôts, côte à côte
+        run: |
+          for d in web_suite WEB_CAO WEB_ANTENNA WEB_3D; do
+            url=https://github.com/pilou33620/$d.git
+            b=""
+            git ls-remote --exit-code --heads "$url" "$GITHUB_REF_NAME" >/dev/null && b="--branch $GITHUB_REF_NAME"
+            git clone --quiet --depth 1 $b "$url" "$d"
+            echo "$d : $(git -C "$d" rev-parse --abbrev-ref HEAD)"
+          done
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Tests Rust de ${{ matrix.depot }}
+        working-directory: ${{ matrix.depot }}
+        run: |
+          case "${{ matrix.depot }}" in
+            web_suite) cargo build --workspace --bins && cargo test --workspace ;;
+            WEB_CAO)   cargo build -p outils && cargo test --workspace ;;
+            *)         cargo build --bins && cargo test ;;
+          esac
+
+  dmg:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Archive complète pour Mac (la dernière publiée)
+        run: |
+          a=WEB_SUITE-complet-macos-aarch64.tar.gz
+          url=https://github.com/${{ github.repository }}/releases/download/binaires/$a
+          curl -fsSL -o "$a" "$url"
+          curl -fsSL -o "$a.sha256" "$url.sha256"
+          [ "$(shasum -a 256 "$a" | cut -d' ' -f1)" = "$(cat "$a.sha256")" ] || { echo "empreinte fausse"; exit 1; }
+          tar -xzf "$a"
+
+      - name: Fabrication du .dmg
+        run: scripts/macos/creer_dmg.sh WEB_SUITE WEB_SUITE-macos-aarch64.dmg
+
+      - name: Essai du .dmg — installation, lanceur, outils, HTTPS
+        run: scripts/macos/essai_dmg.sh WEB_SUITE-macos-aarch64.dmg
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: WEB_SUITE-macos-aarch64.dmg
+          path: WEB_SUITE-macos-aarch64.dmg
+
+      - name: Publication
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=WEB_SUITE-macos-aarch64.dmg
+          shasum -a 256 "$f" | cut -d' ' -f1 > "$f.sha256"
+          gh release upload binaires "$f" "$f.sha256" --clobber -R "${{ github.repository }}"

@@ -1,0 +1,25 @@
+#!/bin/sh
+# Exécutable de « WEB SUITE.app » : au premier lancement, copie WEB_SUITE (dans Resources/) vers
+# ~/WEB_SUITE, où il se met à jour seul ; puis l'ouvre dans le Terminal, qui montre le code
+# d'appairage et les messages du serveur.
+DEST="$HOME/WEB_SUITE"
+SRC="$(cd "$(dirname "$0")/../Resources/WEB_SUITE" && pwd)"
+
+alerte() {
+  osascript -e "display alert \"WEB SUITE\" message \"$1\" as critical" >/dev/null 2>&1
+  echo "$1" >&2
+  exit 1
+}
+
+if [ ! -e "$DEST" ]; then
+  mkdir -p "$DEST" && cp -R "$SRC/." "$DEST/" || alerte "Copie impossible vers $DEST."
+elif [ ! -f "$DEST/demarrer_WEB_SUITE.sh" ]; then
+  # un dossier du même nom qui n'est pas WEB_SUITE : on n'y touche pas
+  alerte "Le dossier $DEST existe déjà et ne contient pas WEB_SUITE. Renommez-le, puis relancez."
+fi
+# Lanceur absent d'une installation plus ancienne (clone git, archive) : on l'ajoute.
+[ -f "$DEST/demarrer_WEB_SUITE.command" ] || cp "$SRC/demarrer_WEB_SUITE.command" "$DEST/"
+# Copiés depuis un .dmg téléchargé, les fichiers gardent la quarantaine de Gatekeeper, qui
+# bloquerait chaque exécutable : l'application vient d'être autorisée, ce qu'elle installe aussi.
+xattr -dr com.apple.quarantine "$DEST" 2>/dev/null
+open -a Terminal "$DEST/demarrer_WEB_SUITE.command"

@@ -1,0 +1,17 @@
+WEB SUITE pour Mac (Apple Silicon : M1 et suivants)
+
+1. Glissez « WEB SUITE » sur le dossier Applications.
+2. Ouvrez-le depuis Applications.
+
+La première fois, macOS refuse de l'ouvrir : l'application n'est pas signée par un compte
+développeur Apple. Pour l'autoriser, une seule fois :
+  - macOS 15 et plus récents : Réglages Système › Confidentialité et sécurité, en bas :
+    « Ouvrir quand même », puis confirmer avec le mot de passe ;
+  - macOS 14 et plus anciens : clic droit (ou Ctrl-clic) sur l'application › Ouvrir › Ouvrir.
+
+Au premier lancement, WEB SUITE s'installe dans votre dossier personnel (~/WEB_SUITE) : vos
+projets y sont rangés, et il s'y met à jour seul. Le Terminal s'ouvre (il montre le code pour
+appairer un iPad) et le navigateur affiche le lanceur. Fermer le Terminal arrête WEB SUITE.
+
+Pour les projets sur GitHub : tapez « git » dans le Terminal une fois, macOS propose d'installer
+les outils de développement d'Apple.
