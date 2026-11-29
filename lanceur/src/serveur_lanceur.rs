@@ -331,6 +331,7 @@ impl Lanceur {
                     "racine": g.racine.to_string_lossy(), "git": outils::git_disponible(),
                     "projets": projets::dossier(&g.racine).to_string_lossy(), "outils": g.etat(),
                     "envoi_auto": g.envoi_auto(),
+                    "version": outils::version(&g.racine),
                 }),
             );
         }

@@ -140,6 +140,7 @@
   .message { min-height: 2.9em; color: var(--muted); font-size: 12px; overflow-wrap: anywhere;
              display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
+  .version { color: var(--c); font: 500 11.5px/1.4 var(--mono); letter-spacing: .04em; }
   .code { padding: 8px 10px; border: 1px dashed var(--c); font: 500 13px/1.4 var(--mono); }
   .actions { margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; }
   button, .bouton {
@@ -304,7 +305,7 @@ function boutons(o) {
 
 function rendre() {
   const d = etat;
-  $('#racine').textContent = `Dossier des outils : ${d.racine} · Projets : ${d.projets}`;
+  $('#racine').textContent = `Dossier des outils : ${d.racine} · Projets : ${d.projets}` + (d.version ? ` · WEB·SUITE ${d.version}` : '');
   $('#sans-git').hidden = d.git;
   // Enregistré hors ligne : en attente d'Internet, ou revenu en ligne.
   const ea = d.envoi_auto || {};
@@ -335,6 +336,7 @@ function rendre() {
         </div>
         <div class="sous">${o.sous_titre}</div>
         <div class="statut"></div>
+        <div class="version" title="branche · commit git installés"></div>
         <div class="message"></div>
         <div class="code" hidden></div>
         <div class="actions"></div>`;
@@ -343,6 +345,7 @@ function rendre() {
     const [cls, libelle] = statutDe(o);
     const st = c.querySelector('.statut');
     st.className = 'statut ' + cls; st.textContent = libelle;
+    c.querySelector('.version').textContent = o.version ? 'Version ' + o.version : '';
     let msg = o.message || (o.installe ? o.dossier : 'Sera cloné depuis GitHub dans ' + o.dossier);
     if (o.installe && !o.phase && o.openems === false) msg = 'Simulations : openEMS pas encore installé (bouton « Installer openEMS »).';
     c.querySelector('.message').textContent = msg;

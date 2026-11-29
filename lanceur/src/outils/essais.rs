@@ -106,3 +106,26 @@ fn code_appairage_du_journal() {
     assert_eq!(code_du_journal(&d.join("absent.log"), &mut e), None, "pas de journal : pas de code");
     let _ = fs::remove_dir_all(&d);
 }
+
+// La version affichée sur chaque carte : branche · commit, lue sans lancer git, après un gc aussi.
+#[test]
+fn version_lue_sur_le_disque() {
+    let d = tmp("version");
+    assert_eq!(version(&d), None, "ni .git ni copie de production");
+    let g = |args: &[&str]| assert!(Command::new("git").args(args).current_dir(&d).output().unwrap().status.success(), "git {:?}", args);
+    g(&["init", "-q", "-b", "main"]);
+    assert_eq!(version(&d).as_deref(), Some("main"), "dépôt sans commit");
+    g(&["-c", "user.name=e", "-c", "user.email=e@e", "commit", "-q", "--allow-empty", "-m", "x"]);
+    let sha = String::from_utf8(Command::new("git").args(["rev-parse", "--short=7", "HEAD"]).current_dir(&d).output().unwrap().stdout).unwrap();
+    let attendu = format!("main · {}", sha.trim());
+    assert_eq!(version(&d), Some(attendu.clone()));
+    g(&["pack-refs", "--all"]);
+    assert_eq!(version(&d), Some(attendu), "branche rangée dans packed-refs");
+    g(&["checkout", "-q", "--detach"]);
+    assert_eq!(version(&d), Some(sha.trim().to_string()), "HEAD détachée");
+    let p = tmp("version-prod");
+    fs::create_dir_all(p.join("bin")).unwrap();
+    fs::write(p.join("bin").join("prod.sha256"), "abcdef0123456789  x.zip\n").unwrap();
+    assert_eq!(version(&p).as_deref(), Some("prod · abcdef0"));
+    let _ = (fs::remove_dir_all(&d), fs::remove_dir_all(&p));
+}

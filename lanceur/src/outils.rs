@@ -61,6 +61,30 @@ fn chaine(p: &Path) -> String {
     p.to_string_lossy().into_owned()
 }
 
+/// La version installée, lue sur le disque sans lancer git (la page la demande toutes les
+/// 4 s) : « main · 6b32e05 », le commit seul (HEAD détachée), « prod · <empreinte> » pour
+/// une copie de production, None sinon.
+pub fn version(dossier: &Path) -> Option<String> {
+    let g = dossier.join(".git");
+    if !g.is_dir() {
+        let sha = fs::read_to_string(dossier.join("bin").join("prod.sha256")).ok()?;
+        return sha.split_whitespace().next().map(|h| format!("prod · {}", &h[..h.len().min(7)]));
+    }
+    let tete = fs::read_to_string(g.join("HEAD")).ok()?;
+    let tete = tete.trim();
+    let Some(r) = tete.strip_prefix("ref: ") else { return Some(tete.chars().take(7).collect()) };
+    let branche = r.strip_prefix("refs/heads/").unwrap_or(r);
+    // la branche est dans refs/heads/, ou dans packed-refs après un « git gc »
+    let sha = fs::read_to_string(g.join(r)).ok().or_else(|| {
+        fs::read_to_string(g.join("packed-refs")).ok()?.lines()
+            .find_map(|l| l.strip_suffix(r).map(|h| h.trim().to_string()))
+    });
+    Some(match sha {
+        Some(h) => format!("{} · {}", branche, h.trim().chars().take(7).collect::<String>()),
+        None => branche.to_string(), // dépôt sans commit
+    })
+}
+
 pub fn git_disponible() -> bool {
     quel("git").is_some()
 }
@@ -593,6 +617,7 @@ impl Gestionnaire {
                 "installe": est_installe(o, &self.racine),
                 "openems": openems_pret(o, &self.racine),
                 "dossier": chaine(&dossier(o, &self.racine)),
+                "version": version(&dossier(o, &self.racine)),
                 "phase": e.phase, "message": e.message,
                 "url": e.url, "port": e.port, "a_envoyer": a_envoyer,
                 "code_appairage": code_du_journal(&self.journal(o.id), e),
