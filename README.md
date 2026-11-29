@@ -30,10 +30,20 @@ prendre **une seule archive**, celle du système :
 | Windows | `WEB_SUITE-complet-windows-x86_64.zip` |
 | Linux x86_64 | `WEB_SUITE-complet-linux-x86_64.tar.gz` |
 | Raspberry Pi (64 bits) | `WEB_SUITE-complet-linux-aarch64.tar.gz` |
-| macOS (Apple) | `WEB_SUITE-complet-macos-aarch64.tar.gz` |
+| macOS (Apple Silicon) | `WEB_SUITE-macos-aarch64.dmg` (voir *Sur Mac* ci-dessous) ou `WEB_SUITE-complet-macos-aarch64.tar.gz` |
 
 La décompresser où l'on veut : elle donne un seul dossier `WEB_SUITE/` (le lanceur et les trois
-outils), puis double-cliquer sur `demarrer_WEB_SUITE.cmd` (Windows) ou lancer `./demarrer_WEB_SUITE.sh`.
+outils), puis double-cliquer sur `demarrer_WEB_SUITE.cmd` (Windows) ou `demarrer_WEB_SUITE.command` (Mac), ou lancer `./demarrer_WEB_SUITE.sh`.
+
+**Sur Mac** (M1 et suivants), le `.dmg` est le plus simple : l'ouvrir, glisser **WEB SUITE** dans
+Applications, puis l'ouvrir. L'application n'est pas signée par un compte développeur Apple : la
+première fois, macOS refuse de l'ouvrir. On l'autorise une fois : *Réglages Système › Confidentialité
+et sécurité › Ouvrir quand même* (macOS 15 et suivants), ou clic droit › *Ouvrir* (macOS 14 et
+avant). Au premier lancement, elle s'installe dans `~/WEB_SUITE` (projets et mises à jour y vivent),
+puis ouvre le Terminal (messages, code d'appairage) et le navigateur. Fermer le Terminal arrête tout.
+Avec l'archive `.tar.gz` décompressée par Safari, les exécutables restent en quarantaine : les
+débloquer par `xattr -dr com.apple.quarantine WEB_SUITE`. Mac Intel : pas d'exécutables publiés,
+il faut installer Rust ([rustup.rs](https://rustup.rs)) et partir du dépôt git (ci-dessous).
 
 - **Mises à jour sans git** : à chaque démarrage, le lanceur compare chaque partie (lui-même et
   chaque outil) à la dernière version publiée, télécharge ce qui a changé (empreinte SHA-256
@@ -41,7 +51,7 @@ outils), puis double-cliquer sur `demarrer_WEB_SUITE.cmd` (Windows) ou lancer `.
   projets ne sont jamais touchés.
 - **Projets synchronisés** : sous Windows sans git, le lanceur installe au premier démarrage Git
   portable dans `WEB_SUITE/git/` (environ 60 Mo, rien dans le système), avec sa fenêtre de connexion
-  GitHub. Sous Linux et macOS, installer git (`sudo apt install git`) ; sans lui, `PROJETS/` reste local.
+  GitHub. Sous Linux, installer git (`sudo apt install git`) ; sur Mac, taper `git` dans le Terminal une fois : macOS propose d'installer les outils de développement d'Apple ; sans lui, `PROJETS/` reste local.
 
 ### Pour développer : le dépôt git
 
