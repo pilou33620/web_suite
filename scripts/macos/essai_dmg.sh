@@ -58,7 +58,8 @@ echo "  installé dans ~/WEB_SUITE, quarantaine levée, Terminal ouvert sur le l
 echo "== Lanceur et outils (local), comme le Terminal ouvre le .command"
 HOME="$maison" PATH="$faux:$PATH" sh "$d/demarrer_WEB_SUITE.command" --local --sans-maj >"$journal" 2>&1 </dev/null &
 attendre http://127.0.0.1:8100/ || echec "le lanceur ne répond pas"
-curl -sf -m 10 http://127.0.0.1:8100/ | grep -qi "web" || echec "page du lanceur vide"
+page=$(curl -sf -m 10 http://127.0.0.1:8100/) || echec "page du lanceur illisible"
+grep -qi "web" <<<"$page" || echec "page du lanceur vide"
 curl -sf -m 10 -X POST -H "X-WebSuite: 1" -H "Content-Type: application/json" -d '{"id":"tous"}' \
   http://127.0.0.1:8100/api/lancer >/dev/null || echec "/api/lancer refusé"
 for port in 8000 8732 8139; do

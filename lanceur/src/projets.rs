@@ -466,7 +466,9 @@ pub fn envoyer(racine: &Path, oid: &str, message: &str) -> (bool, String) {
     if git(&p, &["diff", "--cached", "--quiet"], 60.0).0 != 0 {
         let defaut = format!("Session {}", oid);
         let message = if message.trim().is_empty() { defaut.as_str() } else { message.trim() };
-        let (code, sortie) = git(&p, &["commit", "-m", message], 60.0);
+        // useConfigOnly : sans nom ni e-mail réglés, git refuse (sur Mac, il en inventerait un,
+        // utilisateur@poste.local, qui partirait sur GitHub)
+        let (code, sortie) = git(&p, &["-c", "user.useConfigOnly=true", "commit", "-m", message], 60.0);
         if code != 0 {
             return (false, format!("[X] git commit a échoué : {}", fin(&sortie, 300)));
         }
