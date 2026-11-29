@@ -46,9 +46,9 @@ jobs:
         working-directory: ${{ matrix.depot }}
         run: |
           case "${{ matrix.depot }}" in
-            web_suite) cargo build --workspace --bins && cargo test --workspace ;;
-            WEB_CAO)   cargo build -p outils && cargo test --workspace ;;
-            *)         cargo build --bins && cargo test ;;
+            web_suite) cargo build --workspace --bins && cargo test --workspace --no-fail-fast ;;
+            WEB_CAO)   cargo build -p outils && cargo test --workspace --no-fail-fast ;;
+            *)         cargo build --bins && cargo test --no-fail-fast ;;
           esac
 
   dmg:
@@ -65,6 +65,14 @@ jobs:
           curl -fsSL -o "$a.sha256" "$url.sha256"
           [ "$(shasum -a 256 "$a" | cut -d' ' -f1)" = "$(cat "$a.sha256")" ] || { echo "empreinte fausse"; exit 1; }
           tar -xzf "$a"
+
+      # Hors main, le lanceur de cette branche remplace celui de l'archive : l'essai porte sur
+      # ce qui va être fusionné. Sur main, le .dmg publié reste fait de l'archive telle quelle.
+      - name: Lanceur de cette branche (hors main)
+        if: github.ref != 'refs/heads/main'
+        run: |
+          cargo build --release --bins
+          find target/release -maxdepth 1 -type f -perm -u+x -exec cp {} WEB_SUITE/bin/ \;
 
       - name: Fabrication du .dmg
         run: scripts/macos/creer_dmg.sh WEB_SUITE WEB_SUITE-macos-aarch64.dmg

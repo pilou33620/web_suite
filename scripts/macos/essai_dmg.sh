@@ -21,7 +21,7 @@ echec() {
 }
 attendre() { # url : jusqu'à 90 s qu'elle réponde
   for _ in $(seq 90); do
-    code=$(curl -sk -o /dev/null -w '%{http_code}' "$1" || true)
+    code=$(curl -sk -m 5 -o /dev/null -w '%{http_code}' "$1" || true)
     [ "$code" != 000 ] && { echo "  $1 -> $code"; return 0; }
     sleep 1
   done
@@ -58,12 +58,12 @@ echo "  installé dans ~/WEB_SUITE, quarantaine levée, Terminal ouvert sur le l
 echo "== Lanceur et outils (local), comme le Terminal ouvre le .command"
 HOME="$maison" PATH="$faux:$PATH" sh "$d/demarrer_WEB_SUITE.command" --local --sans-maj >"$journal" 2>&1 </dev/null &
 attendre http://127.0.0.1:8100/ || echec "le lanceur ne répond pas"
-curl -sf http://127.0.0.1:8100/ | grep -qi "web" || echec "page du lanceur vide"
-curl -sf -X POST -H "X-WebSuite: 1" -H "Content-Type: application/json" -d '{"id":"tous"}' \
+curl -sf -m 10 http://127.0.0.1:8100/ | grep -qi "web" || echec "page du lanceur vide"
+curl -sf -m 10 -X POST -H "X-WebSuite: 1" -H "Content-Type: application/json" -d '{"id":"tous"}' \
   http://127.0.0.1:8100/api/lancer >/dev/null || echec "/api/lancer refusé"
 for port in 8000 8732 8139; do
   attendre "http://127.0.0.1:$port/" || echec "l'outil du port $port ne répond pas"
-  code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")
+  code=$(curl -s -m 10 -o /dev/null -w '%{http_code}' "http://127.0.0.1:$port/")
   [ "$code" = 200 ] || echec "l'outil du port $port répond $code"
 done
 pkill -f "bin/web_(suite|cao|antenna|3d)" || true; sleep 2
@@ -73,6 +73,6 @@ echo "== Mode réseau : HTTPS avec l'openssl de macOS (LibreSSL)"
 HOME="$maison" PATH="/usr/bin:/bin:/usr/sbin:/sbin:$faux" sh "$d/demarrer_WEB_SUITE.sh" --reseau --sans-maj --sans-navigateur --port 8101 >"$journal" 2>&1 </dev/null &
 attendre https://127.0.0.1:8101/ || echec "le lanceur en mode réseau ne répond pas"
 [ -f "$maison/.web_tools/tls/ca.pem" ] || echec "autorité TLS non créée"
-curl -s --cacert "$maison/.web_tools/tls/ca.pem" -o /dev/null https://localhost:8101/ || echec "certificat refusé par curl (autorité du poste)"
+curl -s -m 10 --cacert "$maison/.web_tools/tls/ca.pem" -o /dev/null https://localhost:8101/ || echec "certificat refusé par curl (autorité du poste)"
 echo "  certificat du serveur accepté avec l'autorité du poste"
 echo "== Tout marche sur ce Mac"

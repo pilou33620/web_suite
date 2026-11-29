@@ -339,6 +339,13 @@ fn erreur(texte: String) -> std::io::Error {
     std::io::Error::other(texte)
 }
 
+/// Le CN de l'autorité : 64 caractères au plus (au-delà, openssl et LibreSSL refusent le
+/// certificat) ; un nom de poste long (jusqu'à 63, nom_local) y est coupé.
+fn nom_ca(nom: &str) -> String {
+    let nom = if nom.is_empty() { "poste" } else { nom };
+    format!("WEB tools {} (CA locale)", &nom[..nom.len().min(42)]) // nom_local : ASCII seul
+}
+
 /// Crée la CA (si ca_neuve) puis le certificat du serveur, par la commande openssl
 /// (fichiers de configuration : la même syntaxe pour OpenSSL et LibreSSL).
 fn generer(dossier: &Path, openssl: &Path, adresses: &[String], ca_neuve: bool) -> std::io::Result<()> {
@@ -370,11 +377,11 @@ fn generer(dossier: &Path, openssl: &Path, adresses: &[String], ca_neuve: bool) 
                 tmp.join("ca.cnf"),
                 format!(
                     "[req]\ndistinguished_name=dn\nprompt=no\nx509_extensions=v3\n\
-                     [dn]\nCN=WEB tools {} (CA locale)\n[v3]\n\
+                     [dn]\nCN={}\n[v3]\n\
                      basicConstraints=critical,CA:TRUE,pathlen:0\n\
                      keyUsage=critical,keyCertSign,cRLSign\nsubjectKeyIdentifier=hash\n\
                      nameConstraints=critical,{}\n",
-                    if nom.is_empty() { "poste" } else { &nom },
+                    nom_ca(&nom),
                     contraintes.join(",")
                 ),
             )?;
@@ -898,6 +905,14 @@ impl Garde {
 
 #[cfg(test)]
 mod essais;
+
+#[cfg(test)]
+#[test]
+fn le_cn_de_l_autorite_tient_en_64_caracteres() {
+    assert_eq!(nom_ca(""), "WEB tools poste (CA locale)");
+    assert_eq!(nom_ca("mac-mini"), "WEB tools mac-mini (CA locale)");
+    assert_eq!(nom_ca(&"a".repeat(63)).len(), 64);
+}
 
 #[cfg(test)]
 mod essais_renvoi {
