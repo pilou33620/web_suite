@@ -85,8 +85,9 @@ jobs:
           name: WEB_SUITE-macos-aarch64.dmg
           path: WEB_SUITE-macos-aarch64.dmg
 
+      # pas sur un push : l'archive complète n'est pas encore refaite, le .dmg serait d'avant
       - name: Publication
-        if: github.ref == 'refs/heads/main'
+        if: github.ref == 'refs/heads/main' && github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
