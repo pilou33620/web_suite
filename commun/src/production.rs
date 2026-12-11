@@ -45,11 +45,32 @@ pub enum Maj {
 
 /// Le client HTTP(S) des mises à jour : rustls et webpki-roots (pas de bibliothèque C, musl).
 pub fn client() -> ureq::Agent {
+    agent(true)
+}
+
+fn agent(proxy: bool) -> ureq::Agent {
     ureq::AgentBuilder::new()
-        .try_proxy_from_env(true)
+        .try_proxy_from_env(proxy)
         .timeout_connect(Duration::from_secs(20))
         .timeout_read(Duration::from_secs(60))
         .build()
+}
+
+/// Le client pour `url` : sans proxy vers ce poste. ureq 2 ignore NO_PROXY et envoyait au
+/// proxy de HTTPS_PROXY jusqu'aux adresses locales (miroir, bancs d'essai).
+fn client_pour(url: &str) -> ureq::Agent {
+    agent(!vers_ce_poste(url))
+}
+
+/// L'hôte de `url` est ce poste : localhost, 127.x ou ::1.
+fn vers_ce_poste(url: &str) -> bool {
+    let hote = url.split_once("://").map_or("", |(_, r)| r).split(['/', '?', '#']).next().unwrap_or("");
+    let hote = hote.rsplit_once('@').map_or(hote, |(_, h)| h);
+    let nom = match hote.strip_prefix('[') {
+        Some(v6) => v6.split(']').next().unwrap_or(""),
+        None => hote.split(':').next().unwrap_or(""),
+    };
+    nom.eq_ignore_ascii_case("localhost") || nom.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }
 
 /// Le système de ce poste dans les noms d'archives : (système-processeur, extension).
@@ -75,7 +96,7 @@ pub fn est_copie_prod(racine: &Path) -> bool {
 
 /// L'empreinte publiée à `url` (un fichier `.sha256`), en minuscules.
 pub fn empreinte_publiee(url: &str) -> Result<String, String> {
-    let texte = client().get(url).call().map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?;
+    let texte = client_pour(url).get(url).call().map_err(|e| e.to_string())?.into_string().map_err(|e| e.to_string())?;
     // « <hexa> » seul, ou « <hexa>  <fichier> » comme sha256sum
     Ok(texte.split_whitespace().next().unwrap_or("").to_lowercase())
 }
@@ -94,7 +115,7 @@ fn hexa(e: Sha256) -> String {
 /// Télécharge `url` dans `fichier` et rend son empreinte SHA-256.
 pub fn telecharger(url: &str, fichier: &Path) -> Result<String, String> {
     let essai = || -> Result<String, Box<dyn std::error::Error>> {
-        let mut flux = client().get(url).call()?.into_reader();
+        let mut flux = client_pour(url).get(url).call()?.into_reader();
         let mut f = fs::File::create(fichier)?;
         let mut empreinte = Sha256::new();
         let mut bloc = vec![0u8; 1 << 20];
@@ -375,6 +396,18 @@ mod essais {
         fs::write(copie.join("Cargo.toml"), "").unwrap();
         assert!(!est_copie_prod(&copie)); // des sources : ce n'est plus une copie de production
         let _ = fs::remove_dir_all(&d);
+    }
+
+    /// Sans proxy vers ce poste seulement : ureq 2 ne lit pas NO_PROXY.
+    #[test]
+    fn proxy_sauf_ce_poste() {
+        let proxy = |url: &str| !vers_ce_poste(url);
+        for local in ["http://127.0.0.1:8080/x", "http://localhost/x", "http://[::1]:9/x", "http://u:p@127.0.0.2/x", "http://LOCALHOST:1"] {
+            assert!(!proxy(local), "{local}");
+        }
+        for loin in ["https://github.com/compte/outil", "http://localhost.exemple.com/x", "http://10.0.0.1/x", "http://127.0.0.1.exemple.com/"] {
+            assert!(proxy(loin), "{loin}");
+        }
     }
 
     /// Comparaison des empreintes : casse, blancs et nom de fichier de sha256sum ne comptent pas.
