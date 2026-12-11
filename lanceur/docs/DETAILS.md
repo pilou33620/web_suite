@@ -165,7 +165,8 @@ Outils MCP (`etat` dans `lanceur/src/mcp/mod.rs`, les autres dans `api_outils.rs
 
 - `etat` : qui tourne, sur quel port.
 - WEB_CAO, lecture : `cao_projets`, `cao_projet_lire`, `cao_doc_lire` (schéma, PCB,
-  IPC-2581 ; `parties` pour n'en lire qu'un morceau), `cao_solveurs` (état des solveurs que la page lit : EM, œil, IPC-2581),
+  IPC-2581 ; `parties` pour n'en lire qu'un morceau), `cao_ressource_lire` (image, PDF ou texte
+  rangé dans `ressources/` ou `datasheets/` du projet, que `cao_projet_lire` liste), `cao_solveurs` (état des solveurs que la page lit : EM, œil, IPC-2581),
   `cao_profils`, `cao_profil_lire`.
 - LIB, lecture : `lib_composants` (recherche et pagination dans le catalogue),
   `lib_fichiers`, `lib_fichier_lire`, `lib_parasites`.

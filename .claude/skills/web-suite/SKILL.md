@@ -28,6 +28,9 @@ Les outils doivent déjà tourner : `etat` dit lesquels, et sur quel port.
 
 - Fichiers, sans page ouverte : `cao_projets`, `cao_projet_lire`, `cao_doc_lire`,
   `lib_composants`, `lib_fichiers`, `lib_fichier_lire`, `antenna_projets`, `web3d_projets`.
+- Données rangées par l'utilisateur dans un projet WEB_CAO (`ressources/` : datasheets, captures
+  de schémas, notes ; `datasheets/`) : listées par `cao_projet_lire` (« ressources »), lues par
+  `cao_ressource_lire`. À regarder avant de demander une datasheet à l'utilisateur.
 - Page ouverte (canal de pilotage) : `pilote_onglets` d'abord, puis `cao_schema_lire`,
   `cao_pcb_lire`, `cao_ipc_lire`, `cao_sim_lire`, `antenna_lire`, `web3d_scene`.
   `pilote_capture` donne une image du canevas, `cao_vue` cadre ou surligne.

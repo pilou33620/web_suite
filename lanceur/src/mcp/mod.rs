@@ -483,6 +483,11 @@ fn appeler_fonction(nom: &str, appel: &Fonction, arguments: Option<&Value>) -> V
             return resultat_texte(format!("Échec de {nom} : {}", exc.message), true);
         }
     };
+    // un PDF : le document (ressource MCP intégrée), puis le reste en texte
+    if let Some(doc) = rendu.as_object_mut().and_then(|o| o.shift_remove("_document")) {
+        return json!({"content": [{"type": "resource", "resource": {"uri": doc["uri"], "mimeType": doc["mimeType"], "blob": doc["data"]}},
+                                  {"type": "text", "text": dumps(&rendu)}], "isError": false});
+    }
     // une capture : l'image, puis le reste en texte
     if let Some(image) = rendu.as_object_mut().and_then(|o| o.shift_remove("_image")) {
         return json!({"content": [{"type": "image", "data": image["data"], "mimeType": image["mimeType"]},
@@ -686,7 +691,7 @@ mod tests {
         let mut sortie = Vec::new();
         servir(&b"\n  {\"jsonrpc\":\"2.0\",\"id\":1.0,\"method\":\"ping\"}\r\n"[..], &mut sortie).unwrap();
         assert_eq!(sortie, b"{\"jsonrpc\": \"2.0\", \"id\": 1.0, \"result\": {}}\n");
-        assert_eq!(outils_mcp().len(), 55);
+        assert_eq!(outils_mcp().len(), 56);
         assert!(INSTRUCTIONS.chars().count() <= 1500);
     }
 }

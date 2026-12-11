@@ -29,8 +29,9 @@ Un outil par action, chacun avec un schéma d'entrée précis. Il n'y a pas d'ou
 |---|---|---|---|
 | `cao_solveurs` | WEB_CAO | GET `/api/simulation`, `/api/simulation-dc`, `/api/crosstalk`, `/api/simulation-rf`, `/api/oeil`, `/api/analyse-carte`, `/api/ipc2581` | un seul appel MCP ; les gabarits de l'œil sont réduits à leurs noms |
 | `cao_projets` | WEB_CAO | GET `/api/projets` | — |
-| `cao_projet_lire` | WEB_CAO | GET `/api/projet?chemin=` | — |
+| `cao_projet_lire` | WEB_CAO | GET `/api/projet?chemin=` | rend aussi « ressources » : les fichiers de `ressources/` et `datasheets/` du projet |
 | `cao_doc_lire` | WEB_CAO | GET `/api/projet/doc?chemin=&doc=` | `doc` ∈ `schema`, `pcb`, `ipc2581` ; `parties` (clés de premier niveau) au choix |
+| `cao_ressource_lire` | WEB_CAO | GET `/api/projet/ressource?chemin=&fichier=` | `fichier` sous `ressources/` ou `datasheets/` (WEB_CAO refuse le reste) ; **hors plafond de 100 Ko** : une image (5 Mo au plus) part en bloc image, un PDF (30 Mo au plus) en ressource intégrée (`resource` avec `blob`), un texte UTF-8 coupé à 90 Ko par WEB_CAO |
 | `cao_doc_ecrire` | WEB_CAO | GET puis PUT `/api/projet/doc?chemin=&doc=&modifie=` | **fusion** : les clés de premier niveau données remplacent celles du document relu, le reste demeure ; `modifie` **obligatoire et ≥ 0** (WEB_CAO ne contrôle le conflit que pour un entier positif) ; résumé recopié refusé ; un 409 revient sous la forme « le fichier a changé, relis-le » |
 | `cao_profils` / `cao_profil_lire` | WEB_CAO | GET `/api/profils`, `/api/profil?nom=` | — |
 | `cao_profil_ecrire` | WEB_CAO | PUT `/api/profil?nom=` | **refus si le profil existe déjà** : `GET /api/profil?nom=` doit rendre 404 |

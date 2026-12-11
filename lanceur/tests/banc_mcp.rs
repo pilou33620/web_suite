@@ -331,6 +331,32 @@ fn banc() {
     verifier("chemin absolu refusé en lecture aussi", outil("cao_projet_lire", json!({"chemin": "/etc"})).0, true);
     api.vider_table();
 
+    // cao_ressource_lire : l'image en bloc image, le PDF en ressource intégrée, le texte en texte
+    api.oublier();
+    api.poser("GET", "/api/projet/ressource", (200, json!({"fichier": "ressources/bloc.png", "type": "image/png",
+                                                            "taille": 3, "base64": "iVBO"})));
+    let r = appeler(json!({"name": "cao_ressource_lire", "arguments": {"chemin": "carte PIR", "fichier": "ressources/bloc.png"}}));
+    verifier("image rendue en bloc image", (&r["content"][0]["type"], &r["content"][0]["data"], &r["content"][0]["mimeType"]),
+             (&json!("image"), &json!("iVBO"), &json!("image/png")));
+    verifier("le reste en texte, sans le base64", r["content"][1]["text"].as_str().unwrap().contains("base64"), false);
+    api.poser("GET", "/api/projet/ressource", (200, json!({"fichier": "datasheets/LM358.pdf", "type": "application/pdf",
+                                                            "base64": "A".repeat(200 * 1024)})));
+    let r = appeler(json!({"name": "cao_ressource_lire", "arguments": {"chemin": "carte PIR", "fichier": "datasheets/LM358.pdf"}}));
+    verifier("PDF en ressource intégrée, entier (hors plafond)",
+             (&r["content"][0]["type"], &r["content"][0]["resource"]["mimeType"], r["content"][0]["resource"]["blob"].as_str().unwrap().len()),
+             (&json!("resource"), &json!("application/pdf"), 200 * 1024));
+    verifier("uri du PDF", &r["content"][0]["resource"]["uri"], &json!("web-cao:carte%20PIR/datasheets/LM358.pdf"));
+    api.poser("GET", "/api/projet/ressource", (200, json!({"fichier": "ressources/notes.md", "type": "text/plain", "texte": "U1 = LM358"})));
+    verifier("texte", &outil("cao_ressource_lire", json!({"chemin": "carte PIR", "fichier": "ressources/notes.md"})).1["texte"],
+             &json!("U1 = LM358"));
+    verifier("route", colonne(&api.recues(), 1)[0].clone(),
+             json!("/api/projet/ressource?chemin=carte+PIR&fichier=ressources%2Fbloc.png"));
+    api.oublier();
+    verifier("fichier manquant refusé", outil("cao_ressource_lire", json!({"chemin": "p"})).0, true);
+    verifier("chemin absolu refusé", outil("cao_ressource_lire", json!({"chemin": "/etc", "fichier": "ressources/x"})).0, true);
+    verifier("sans requête", api.recues(), vec![]);
+    api.vider_table();
+
     // Plafond tenu sur le texte rendu à Claude, pas seulement sur le JSON compact
     for (nom_cas, document) in [
         ("coordonnées imbriquées de 91 Ko", json!({"pts": (0..9000).map(|i| json!([[i, i + 1]])).collect::<Vec<_>>()})),
@@ -602,7 +628,7 @@ fn banc() {
     }
     verifier("cao_thermique listé, une lecture de la page PCB (donnée)",
              listes(&["cao_thermique"]) && description(&outils, "cao_thermique").contains("donnée"), true);
-    verifier("55 outils en tout (pilote_interface, registre-cao, dessin-schema, registre-antenna, routage, chemin-auto, composants, savoir_lire, web3d_regles, cao_regles)", noms.len(), 55);
+    verifier("56 outils en tout (cao_ressource_lire, pilote_interface, registre-cao, dessin-schema, registre-antenna, routage, chemin-auto, composants, savoir_lire, web3d_regles, cao_regles)", noms.len(), 56);
     // décision du 2026-11-04 : Claude ne fait que ce que l'utilisateur peut faire à l'interface
     let retires: Vec<&str> = "cao_doc_ecrire cao_profil_ecrire antenna_projet_enregistrer lib_fichier_ecrire cao_composants_ecrire \
         cao_valeur_composant cao_pistes_ecrire cao_classes_ecrire cao_contraintes_ecrire cao_contour_ecrire \
