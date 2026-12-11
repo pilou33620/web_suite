@@ -261,6 +261,23 @@ fn tirer_dans(p: &Path) -> String {
         return acces_refuse();
     }
     let (code, sortie) = git(p, &["pull", "--rebase", "--autostash", "origin", BRANCHE], 120.0);
+    let en_rebase = ["rebase-merge", "rebase-apply"].iter().any(|d| p.join(".git").join(d).is_dir());
+    // Un autostash qui ne se réapplique pas laisse des fichiers en conflit hors de tout
+    // rebase (le pull « réussit »), puis chaque pull suivant échoue sur « unresolved conflict ».
+    if !en_rebase {
+        // ls-files lit l'index seul : pas d'avertissement CRLF mêlé à la sortie.
+        let (_, index) = git(p, &["ls-files", "--unmerged"], 30.0);
+        let mut conflits: Vec<&str> = index.lines().filter_map(|l| l.split('\t').nth(1)).collect();
+        conflits.dedup(); // une ligne par version du fichier
+        if !conflits.is_empty() {
+            return format!(
+                "[X] Conflit non réglé dans {} ({}) : rien n'est tiré ; vos modifications locales sont \
+                 aussi gardées dans « git stash list ». À régler à la main.",
+                p.display(),
+                conflits.join(", ")
+            );
+        }
+    }
     if code == 0 {
         return "Projets à jour.".to_string();
     }
@@ -272,7 +289,6 @@ fn tirer_dans(p: &Path) -> String {
     }
     // Le dossier de rebase plutôt que le texte : il reste aussi quand git a été
     // coupé par le délai, et ne laisse jamais PROJETS en plein rebase.
-    let en_rebase = ["rebase-merge", "rebase-apply"].iter().any(|d| p.join(".git").join(d).is_dir());
     if en_rebase || sortie.contains("CONFLICT") {
         git(p, &["rebase", "--abort"], 60.0);
         return format!("[X] Conflit avec GitHub : rien n'a été fusionné, à régler à la main dans {}.", p.display());

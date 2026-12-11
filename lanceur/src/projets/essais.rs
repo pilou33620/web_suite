@@ -92,6 +92,15 @@ fn banc() {
     let (ok, msg) = envoyer(&b, "web_cao", "conflit");
     assert!(!ok && msg.starts_with("[X] Conflit"), "{}", msg);
     assert!(!dossier(&b).join(".git/rebase-merge").is_dir());
+    // Autostash réappliqué en conflit : fichiers « both modified » hors rebase. C'est
+    // un conflit à régler, pas « GitHub injoignable ».
+    fs::write(&fb, "stash").unwrap();
+    g(&dossier(&b), &["stash"]);
+    fs::write(&fb, "commit").unwrap();
+    g(&dossier(&b), &["commit", "-qam", "commit"]);
+    g(&dossier(&b), &["stash", "pop"]);
+    let msg = tirer(&b);
+    assert!(msg.starts_with("[X] Conflit non réglé") && msg.contains("projet.cao.json"), "{}", msg);
     // PROJETS rempli sans .git : cloné à côté, le local ajouté, l'ancien gardé.
     let c = tmp.join("pc_c");
     fs::create_dir_all(dossier(&c).join("CAO/perso")).unwrap();
