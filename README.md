@@ -115,6 +115,26 @@ suppression (sources, `bash`, téléchargements) et garde ce dont openEMS a beso
 `./scripts/openems_mac.sh desinstaller` retire tout, openEMS compris. Le détail, et la méthode à la
 main, sont dans le README de WEB_ANTENNA, section « Installation d'openEMS ».
 
+## Envoyer un projet d'un outil à l'autre
+
+Chaque outil a ses boutons **Vers …** : l'outil cible s'ouvre dans un nouvel onglet avec le projet
+déjà chargé (les outils doivent tourner, lancés depuis WEB·SUITE). Rien n'est écrit sur le disque :
+on enregistre ensuite dans l'outil cible.
+
+| De | Vers | Ce qui passe | Ce qu'il devient |
+|---|---|---|---|
+| WEB_CAO (PCB, onglet Fabriquer) | WEB_ANTENNA | la carte en IPC-2581 | la carte ouverte, prête pour y dessiner ou y chercher une antenne |
+| WEB_CAO (PCB) | WEB_3D (conception) | la carte en STEP, composants compris | une référence, pour dessiner le boîtier autour |
+| WEB_ANTENNA | WEB_CAO (PCB) | le cuivre de l'antenne (motif de la recherche, ou carte dessinée sans ses plans de masse) | des zones, pistes et vias sélectionnés, à l'origine des fichiers |
+| WEB_ANTENNA | WEB_3D (conception) | une esquisse DXF : contour de la carte et cuivre de l'antenne | une esquisse, à extruder |
+| WEB_3D (conception, menu Fichier) | WEB_CAO (PCB) | la pièce en STEP | le contour de la carte (sa plus grande face plane, découpes et trous) |
+| WEB_3D (conception, menu Fichier) | WEB_ANTENNA | la pièce en STEP | une pièce à l'étape « Autour » (boîtier), ou l'antenne posée sur le port |
+
+Le fichier passe d'onglet à onglet (`postMessage`, code commun `lanceur/transfert.js`, recopié dans
+chaque outil) ; l'onglet cible n'accepte qu'un fichier, de l'onglet qui l'a ouvert, sur le même
+poste. Si le lanceur a dû donner à l'outil cible un autre port que d'habitude (port occupé), l'envoi
+le dit : relancer l'outil.
+
 ## Utiliser depuis un autre appareil
 
 Sur Raspberry Pi, le lanceur écoute sur le réseau local et n'ouvre pas de

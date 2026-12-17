@@ -38,13 +38,16 @@ jobs:
       - name: "Canal de pilotage — page (pilote.js : relais, cartes, interrupteur)"
         run: node lanceur/banc_pilote.js
 
+      - name: "Envoi d'un outil à l'autre — page (transfert.js : poignée de main, refus)"
+        run: node lanceur/banc_transfert.js
+
       - name: Banc d'essai web_bench — syntaxe de la page
         run: node --check web_bench/page/banc.js && node --check web_bench/page/sonde.js
 
       # Plus de copies de code serveur à comparer : mise à jour, appairage, canal de pilotage et
       # lecteur IPC-2581 viennent des caisses commun/ et ipc2581/ de ce dépôt, que les outils
       # prennent en dépendance. Restent les fichiers de page, recopiés dans chaque outil.
-      - name: Outils — pilote.js et pilote.css sont les mêmes partout
+      - name: Outils — pilote.js, pilote.css et transfert.js sont les mêmes partout
         run: |
           verifier() {
             diff <(tr -d '\r' < "$1") <(tr -d '\r' < "../$2") > /dev/null \
@@ -52,8 +55,10 @@ jobs:
           }
           verifier lanceur/pilote.js WEB_CAO/commun/pilote.js
           verifier lanceur/pilote.css WEB_CAO/commun/pilote.css
+          verifier lanceur/transfert.js WEB_CAO/commun/transfert.js
           for o in WEB_ANTENNA WEB_3D; do
             verifier lanceur/pilote.js $o/js/pilote.js
+            verifier lanceur/transfert.js $o/js/transfert.js
             verifier lanceur/pilote.css $o/css/pilote.css
           done
           echo "canal de pilotage identique dans les trois outils"
