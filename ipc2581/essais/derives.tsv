@@ -310,7 +310,7 @@ nombre-z-16.xml	1	7e0174beed4056ab5cd10809f1aa91700c4939feedc2d839dfa142c733fa3f
 nombre-hauteur-16.xml	1	a0ed824b5ee94422500ce41da99eacf1cea749f7e83ecc3db4630742899935f8	height="0.45"	height="1e19"	fontSize="2"	fontSize="1e19"
 nombre-ligne-17.xml	1	f8ed279402d2de256f1dc480486610d243faa0a1a0a8e3f2405451109e8ddd26	endX="5" endY="0"	endX="9007199254740993" endY="0"
 nombre-profil-17.xml	1	f9e3d81e2fec3247a1a8377059cf7f6c3f850a8d8f4a9fd74759ff8930a340ad	<PolyStepSegment x='30' y='0'/>	<PolyStepSegment x='9007199254740993' y='0'/>
-nombre-centre-17.xml	1	747b19adda143a475f57b2c78da510d296676c34f4d663fec2716cd01c988f56	centerX='15'	centerX='9007199254740993'
+nombre-centre-17.xml	1	872839e414f1a4d5d1ce4a6797189d042564140a42b2846baa801534ed6cfe5d	centerX='15'	centerX='9007199254740993'
 nombre-trou-17.xml	1	43c9c1e5230c6ad154cec77563cdfd2b21be5b0da4f281df77feedcb052bc021	<Hole name="h1" diameter="0.3"	<Hole name="h1" diameter="9007199254740993"
 nombre-foret-17.xml	1	fbdac0abcce63e80e626cb1d7bbdf397c52a1df67ac82f119f4944090dd94d79	diameter="0.7" platingStatus="NONPLATED" x="2"	diameter="0.7" platingStatus="NONPLATED" x="9007199254740993"
 nombre-sequence-17.xml	1	d05e011e1d56cafb26e806c26431afd72f6dbae6dfeda95ca977054a11653d9b	sequence="4.9"	sequence="9007199254740993"
@@ -616,7 +616,7 @@ nombre-z-34.xml	1	a973ef7bfb2352c43957dd7b7e822bceb9eff1700f8c8849c5637574e1b7a3
 nombre-hauteur-34.xml	1	ab3bdcdde867b278ad2fed774f96e1d50375a78e9368d34da0205da082b8d0b3	height="0.45"	height="123456789.1234565"	fontSize="2"	fontSize="123456789.1234565"
 nombre-ligne-35.xml	1	44999f3dfa007daf577f5ec0e0c0a5b853ad6afa2b74c7aba57efc267ff99894	endX="5" endY="0"	endX="1e16" endY="0"
 nombre-profil-35.xml	1	777602fd141c76d6dadc7b44f76a08cad2e6d79c299dbc99bfd8184d4a42b9c1	<PolyStepSegment x='30' y='0'/>	<PolyStepSegment x='1e16' y='0'/>
-nombre-centre-35.xml	1	02751d60424084f0fea7f050e2269ae79896ef0cef181dda3e3bc65cabb40c68	centerX='15'	centerX='1e16'
+nombre-centre-35.xml	1	8ce8b900f504f73ab45e3e013b1f7a7fc465237e9825eea4051dd1cafa19dc03	centerX='15'	centerX='1e16'
 nombre-trou-35.xml	1	c3a94609e882c85e485d7ee9b306a96e0a868cb7ec3f2aade33c1f6fcdf7328b	<Hole name="h1" diameter="0.3"	<Hole name="h1" diameter="1e16"
 nombre-foret-35.xml	1	3ceec587eb860f0da663943d37e75452755e9da32ab938fd6f6c65e39c48d082	diameter="0.7" platingStatus="NONPLATED" x="2"	diameter="0.7" platingStatus="NONPLATED" x="1e16"
 nombre-sequence-35.xml	1	5c4d80ee95fa11131f3958f0d7ec94a14bed00ae20f347e20afeb4e9ae82e243	sequence="4.9"	sequence="1e16"

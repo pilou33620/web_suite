@@ -10,6 +10,9 @@ use crate::data::{
 };
 use crate::py::{self, Json, Objet};
 use crate::xml::{self, Refus};
+// cos, sin, asin arrondis correctement : les mêmes bits sous Linux, macOS et Windows, dont les
+// libm diffèrent au dernier bit (voir essais.rs, les_derives_de_tout_xml_aussi)
+use core_math_rust::f64 as cr;
 use indexmap::IndexMap;
 use regex::Regex;
 use std::collections::{HashMap, HashSet};
@@ -206,7 +209,7 @@ fn regulier(n: usize, rayon: f64, phase: f64) -> Vec<Point> {
     (0..n)
         .map(|i| {
             let t = phase + 2.0 * PI * i as f64 / n as f64;
-            Point::new(rayon * t.cos(), rayon * t.sin())
+            Point::new(rayon * cr::cos(t), rayon * cr::sin(t))
         })
         .collect()
 }
@@ -216,8 +219,8 @@ fn regulier(n: usize, rayon: f64, phase: f64) -> Vec<Point> {
 fn anneau(forme: &str, r: f64) -> Vec<Point> {
     match forme {
         "SQUARE" => vec![Point::new(-r, -r), Point::new(r, -r), Point::new(r, r), Point::new(-r, r)],
-        "HEXAGON" => regulier(6, r / (PI / 6.0).cos(), 0.0),
-        "OCTAGON" => regulier(8, r / (PI / 8.0).cos(), PI / 8.0),
+        "HEXAGON" => regulier(6, r / cr::cos(PI / 6.0), 0.0),
+        "OCTAGON" => regulier(8, r / cr::cos(PI / 8.0), PI / 8.0),
         _ => regulier(72, r, 0.0),
     }
 }
@@ -708,14 +711,14 @@ impl IPC2581Parser {
             (0..=m)
                 .map(|i| {
                     let t = t1 + (t2 - t1) * i as f64 / m as f64;
-                    Point::new(r * t.cos(), r * t.sin())
+                    Point::new(r * cr::cos(t), r * cr::sin(t))
                 })
                 .collect()
         };
 
-        let ao = (demi / ro).asin();
+        let ao = cr::asin(demi / ro);
         // les bords de deux fentes voisines se coupent a cette distance du centre
-        let coin = demi / (pas / 2.0).min(PI / 2.0).sin();
+        let coin = demi / cr::sin((pas / 2.0).min(PI / 2.0));
         let mut secteurs = Vec::new();
         for i in 0..n {
             let (t1, t2) = (a0 + i as f64 * pas, a0 + (i + 1) as f64 * pas);
@@ -723,10 +726,10 @@ impl IPC2581Parser {
                 continue;
             }
             let dedans = if ri > coin {
-                let ai = (demi / ri).asin();
+                let ai = cr::asin(demi / ri);
                 arc(ri, t2 - ai, t1 + ai)
             } else {
-                vec![Point::new(coin * ((t1 + t2) / 2.0).cos(), coin * ((t1 + t2) / 2.0).sin())]
+                vec![Point::new(coin * cr::cos((t1 + t2) / 2.0), coin * cr::sin((t1 + t2) / 2.0))]
             };
             let mut contour = arc(ro, t1 + ao, t2 - ao);
             contour.extend(dedans);
@@ -810,7 +813,7 @@ impl IPC2581Parser {
                     let q: Vec<Point> = (0..19)
                         .map(|t| {
                             let a = t as f64 * PI / 36.0;
-                            Point::new(r * a.cos(), r * a.sin())
+                            Point::new(r * cr::cos(a), r * cr::sin(a))
                         })
                         .collect();
                     sd.points = vec![o];
@@ -858,7 +861,7 @@ impl IPC2581Parser {
                     let lg = if longueur != 0.0 { longueur } else { 2.0 * r };
                     for deg in [0.0, 90.0] {
                         let t = radians(Self::safe_float(attr(noeud, "lineAngle")) + deg);
-                        let (c, s) = (t.cos(), t.sin());
+                        let (c, s) = (cr::cos(t), cr::sin(t));
                         let coins = [
                             (-lg / 2.0, -epais / 2.0),
                             (lg / 2.0, -epais / 2.0),
@@ -2183,8 +2186,8 @@ impl IPC2581Parser {
         let xf = (ox != 0.0 || oy != 0.0 || rot != 0.0 || mir).then(|| Xf {
             ox,
             oy,
-            co: radians(rot).cos(),
-            si: radians(rot).sin(),
+            co: cr::cos(radians(rot)),
+            si: cr::sin(radians(rot)),
             k: if mir { -1.0 } else { 1.0 },
         });
 
@@ -2981,8 +2984,8 @@ impl IPC2581Parser {
                         let center_y = Self::safe_float(attr(child, "centerY"));
                         let cw = vrai(child, "clockwise");
 
-                        let angle_start = (start_y - center_y).atan2(start_x - center_x);
-                        let mut angle_end = (end_y - center_y).atan2(end_x - center_x);
+                        let angle_start = libm::atan2(start_y - center_y, start_x - center_x);
+                        let mut angle_end = libm::atan2(end_y - center_y, end_x - center_x);
 
                         // cercle complet (fin = debut) : un tour entier. Avec des
                         // angles egaux, le balayage valait 0 et le cercle devenait
@@ -3006,7 +3009,7 @@ impl IPC2581Parser {
 
                         for i in 1..steps {
                             let angle = angle_start + (angle_end - angle_start) * (i as f64 / steps as f64);
-                            points.push(Point::new(center_x + radius * angle.cos(), center_y + radius * angle.sin()));
+                            points.push(Point::new(center_x + radius * cr::cos(angle), center_y + radius * cr::sin(angle)));
                         }
                     }
 

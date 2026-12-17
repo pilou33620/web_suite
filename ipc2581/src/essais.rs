@@ -84,6 +84,10 @@ fn les_sorties_sont_celles_du_lecteur_python() {
     }
 }
 
+// nombre-centre-17 et -35 (arcs au centre de 9e15 et 1e16) : leurs empreintes sont celles de
+// sin et cos arrondis correctement (CORE-MATH), non celles du lecteur Python, dont la glibc se
+// trompe d'un bit sur certains angles ; à ce rayon le bit se voit. Le résultat exact est le même
+// sous Linux, macOS et Windows, celui de la libm de chaque système ne l'était pas.
 #[test]
 fn les_derives_de_tout_xml_aussi() {
     let base = String::from_utf8(lire("tout.xml")).unwrap();

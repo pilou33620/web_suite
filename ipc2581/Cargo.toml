@@ -11,6 +11,8 @@ doctest = false # les schémas indentés des commentaires ne sont pas du code
 roxmltree = "0.20"  # l'arbre entier en mémoire, comme ET.parse : le lecteur le parcourt plusieurs fois
 indexmap = "2"      # les dict de Python gardent l'ordre d'insertion, et le JSON le montre
 regex = "1"         # valeur et tolérance d'un composant (_extraire_val_tol)
+core-math-rust = "0.1" # cos, sin, asin arrondis correctement : les mêmes bits sous Linux, macOS et Windows
+libm = "0.2"            # atan2 portable : celle du système diffère d'un système à l'autre au dernier bit
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [dev-dependencies]
