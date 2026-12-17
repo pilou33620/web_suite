@@ -72,6 +72,13 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
   assert.strictEqual(R0.WebSuiteTransfert.adresse("antenna-client", R0.location), "https://poste.ts.net/o/web_antenna/?mode=client#websuite-recevoir");
   assert.strictEqual(S0.WebSuiteTransfert.adresse("antenna-client", S0.location), "https://192.168.1.5:8732/?mode=client#websuite-recevoir");
 
+  /* icônes : celle de l'outil de destination, la personne en plus pour le mode client */
+  const ic = S0.WebSuiteTransfert.icone;
+  assert.match(ic("pcb", "#c9ced6"), /^<svg [^>]*stroke="#c9ced6"/);
+  assert.ok(!/"C"/.test(ic("3d", "currentColor")));
+  assert.ok(ic("antenna-client", "red").length > ic("antenna", "red").length);
+  assert.strictEqual(ic("inconnu", "red"), "");
+
   /* sans l'ancre, ou sans ouvreur : pas de réception */
   assert.strictEqual(fenetre("http://h:8139/conception.html").WebSuiteTransfert.recevoir(() => {}), false);
   assert.strictEqual(fenetre("http://h:8139/conception.html#websuite-recevoir").WebSuiteTransfert.recevoir(() => {}), false);
