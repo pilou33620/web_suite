@@ -84,8 +84,36 @@ Dépendances des outils :
 - **WEB_CAO**, **WEB_3D** : aucune.
 - **WEB_ANTENNA** : openEMS pour lancer des simulations, c'est-à-dire ses deux exécutables
   `openEMS` et `nf2ff`. Sous Windows, l'installateur (ou le bouton **Installer openEMS**) pose
-  l'archive binaire dans `WEB_ANTENNA/openEMS/`. Ailleurs, installe openEMS de sorte que ces
-  deux exécutables soient dans le `PATH`.
+  l'archive binaire dans `WEB_ANTENNA/openEMS/`. Sous Linux, installe openEMS de sorte que ces
+  deux exécutables soient dans le `PATH`. Sur Mac, il se compile : voir ci-dessous.
+
+### openEMS sur Mac
+
+openEMS n'est pas publié en binaire pour Mac, et sa formule Homebrew est abandonnée : il se compile,
+une fois. Sans lui, WEB_ANTENNA marche entièrement sauf le bouton « Lancer ».
+
+1. Installer les outils d'Apple et [Homebrew](https://brew.sh) :
+   ```bash
+   xcode-select --install
+   ```
+2. Depuis le dossier de WEB_ANTENNA (`WEB_SUITE/WEB_ANTENNA`, ou `~/WEB_SUITE/WEB_ANTENNA` avec le
+   `.dmg`), compiler et brancher openEMS — 10 à 30 minutes :
+   ```bash
+   cd ~/WEB_SUITE/WEB_ANTENNA
+   ./scripts/openems_mac.sh installer
+   ```
+3. Libérer la place prise par la compilation :
+   ```bash
+   ./scripts/openems_mac.sh nettoyer
+   ```
+4. Relancer WEB·SUITE : WEB_ANTENNA annonce « openEMS : prêt » et « Lancer » s'allume.
+
+`installer` ajoute par Homebrew ce qui manque (`cmake`, `boost`, `hdf5`, un `bash` récent), met les
+sources dans `~/openEMS-Project`, installe openEMS dans `~/opt/openEMS` et pose deux raccourcis dans
+`WEB_ANTENNA/openEMS/`, que les mises à jour ne touchent pas. `nettoyer` pose une question par
+suppression (sources, `bash`, téléchargements) et garde ce dont openEMS a besoin pour tourner.
+`./scripts/openems_mac.sh desinstaller` retire tout, openEMS compris. Le détail, et la méthode à la
+main, sont dans le README de WEB_ANTENNA, section « Installation d'openEMS ».
 
 ## Utiliser depuis un autre appareil
 
