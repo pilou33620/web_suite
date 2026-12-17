@@ -123,9 +123,9 @@ on enregistre ensuite dans l'outil cible.
 
 | De | Vers | Ce qui passe | Ce qu'il devient |
 |---|---|---|---|
-| WEB_CAO (PCB, onglet Fabriquer) | WEB_ANTENNA | la carte en IPC-2581 | la carte ouverte, prête pour y dessiner ou y chercher une antenne |
+| WEB_CAO (PCB, onglet Fabriquer) | WEB_ANTENNA, mode expert ou mode client | la carte en IPC-2581 | la carte ouverte, prête pour y dessiner ou y chercher une antenne ; en mode client, l'étape 1 « La carte » est faite |
 | WEB_CAO (PCB) | WEB_3D (conception) | la carte en STEP, composants compris | une référence, pour dessiner le boîtier autour |
-| WEB_CAO (visionneuse IPC-2581) | WEB_ANTENNA | le modèle traduit (.json) | la carte ouverte |
+| WEB_CAO (visionneuse IPC-2581) | WEB_ANTENNA, mode expert ou mode client | le modèle traduit (.json) | la carte ouverte |
 | WEB_CAO (visionneuse IPC-2581) | WEB_3D (conception) | la carte en STEP, composants compris | une référence, pour dessiner le boîtier autour |
 | WEB_ANTENNA | WEB_CAO (PCB) | le cuivre de l'antenne (motif de la recherche, ou carte dessinée sans ses plans de masse) et ses fentes | des zones, pistes, vias et découpes de zone sélectionnés, à l'origine des fichiers |
 | WEB_ANTENNA | WEB_3D (conception) | une esquisse DXF : contour de la carte et cuivre de l'antenne | une esquisse, à extruder |

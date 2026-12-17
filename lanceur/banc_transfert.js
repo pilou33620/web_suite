@@ -68,7 +68,9 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
   assert.strictEqual(S0.WebSuiteTransfert.adresse("3d", S0.location), "https://192.168.1.5:8139/conception.html#websuite-recevoir");
   assert.strictEqual(S0.WebSuiteTransfert.adresse("3d", S0.location, 8141), "https://192.168.1.5:8141/conception.html#websuite-recevoir");
   const R0 = fenetre("https://poste.ts.net/o/web_cao/editeur-pcb/editeur-pcb.html");
-  assert.strictEqual(R0.WebSuiteTransfert.adresse("antenna", R0.location), "https://poste.ts.net/o/web_antenna/#websuite-recevoir");
+  assert.strictEqual(R0.WebSuiteTransfert.adresse("antenna", R0.location), "https://poste.ts.net/o/web_antenna/?mode=expert#websuite-recevoir");
+  assert.strictEqual(R0.WebSuiteTransfert.adresse("antenna-client", R0.location), "https://poste.ts.net/o/web_antenna/?mode=client#websuite-recevoir");
+  assert.strictEqual(S0.WebSuiteTransfert.adresse("antenna-client", S0.location), "https://192.168.1.5:8732/?mode=client#websuite-recevoir");
 
   /* sans l'ancre, ou sans ouvreur : pas de réception */
   assert.strictEqual(fenetre("http://h:8139/conception.html").WebSuiteTransfert.recevoir(() => {}), false);
@@ -90,6 +92,14 @@ const attendre = ms => new Promise(r => setTimeout(r, ms));
   assert.strictEqual(ok, true);
   assert.deepStrictEqual(recus, [["p.stp", 9, "antenne"]]);
   assert.strictEqual(S.cible.location.pathname, "/");
+
+  /* WEB_ANTENNA en mode client : la page s'annonce "antenna", l'adresse garde ?mode=client */
+  recus.length = 0;
+  S = source("http://h:8000/editeur-pcb/editeur-pcb.html", async (f, info, T) => recus.push([f.name, T.remplace]));
+  ok = await S.WebSuiteTransfert.envoyer("antenna-client", () => ({ nom: "c.xml", contenu: "<IPC-2581/>", role: "carte" }));
+  await attendre(20);
+  assert.strictEqual(ok, true);
+  assert.deepStrictEqual(recus, [["c.xml", "/?mode=client"]]);
 
   /* un seul fichier par onglet : un second message est ignoré */
   S.onglet.postMessage({ t: "websuite-fichier", nom: "x.stp", contenu: "y" }, S.cible.origine);
