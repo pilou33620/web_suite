@@ -125,15 +125,18 @@ on enregistre ensuite dans l'outil cible.
 |---|---|---|---|
 | WEB_CAO (PCB, onglet Fabriquer) | WEB_ANTENNA | la carte en IPC-2581 | la carte ouverte, prête pour y dessiner ou y chercher une antenne |
 | WEB_CAO (PCB) | WEB_3D (conception) | la carte en STEP, composants compris | une référence, pour dessiner le boîtier autour |
-| WEB_ANTENNA | WEB_CAO (PCB) | le cuivre de l'antenne (motif de la recherche, ou carte dessinée sans ses plans de masse) | des zones, pistes et vias sélectionnés, à l'origine des fichiers |
+| WEB_CAO (visionneuse IPC-2581) | WEB_ANTENNA | le modèle traduit (.json) | la carte ouverte |
+| WEB_CAO (visionneuse IPC-2581) | WEB_3D (conception) | la carte en STEP, composants compris | une référence, pour dessiner le boîtier autour |
+| WEB_ANTENNA | WEB_CAO (PCB) | le cuivre de l'antenne (motif de la recherche, ou carte dessinée sans ses plans de masse) et ses fentes | des zones, pistes, vias et découpes de zone sélectionnés, à l'origine des fichiers |
 | WEB_ANTENNA | WEB_3D (conception) | une esquisse DXF : contour de la carte et cuivre de l'antenne | une esquisse, à extruder |
 | WEB_3D (conception, menu Fichier) | WEB_CAO (PCB) | la pièce en STEP | le contour de la carte (sa plus grande face plane, découpes et trous) |
 | WEB_3D (conception, menu Fichier) | WEB_ANTENNA | la pièce en STEP | une pièce à l'étape « Autour » (boîtier), ou l'antenne posée sur le port |
+| WEB_3D (visionneuse, fenêtre Exporter) | WEB_CAO (PCB) / WEB_ANTENNA | les pièces cochées en STEP | le contour de la carte / une pièce à l'étape « Autour » |
 
 Le fichier passe d'onglet à onglet (`postMessage`, code commun `lanceur/transfert.js`, recopié dans
 chaque outil) ; l'onglet cible n'accepte qu'un fichier, de l'onglet qui l'a ouvert, sur le même
 poste. Si le lanceur a dû donner à l'outil cible un autre port que d'habitude (port occupé), l'envoi
-le dit : relancer l'outil.
+le retrouve sur les ports suivants.
 
 ## Utiliser depuis un autre appareil
 
