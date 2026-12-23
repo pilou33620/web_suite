@@ -14,11 +14,10 @@ if not errorlevel 1 (
   copy /y target\release\*.exe bin\ >nul 2>nul
   exit /b 0
 )
-set ICI=
-for /f %%c in ('git rev-parse HEAD 2^>nul') do set ICI=%%c
 set LA=
 if exist bin\commit set /p LA=<bin\commit
-if exist bin\web_suite.exe if defined ICI if "%ICI%"=="%LA%" exit /b 0
+rem executable de cette version, ou plus recent qu'elle : rien a telecharger tant que "Mettre a jour" n'a pas ete clique
+if exist bin\web_suite.exe if defined LA git merge-base --is-ancestor HEAD %LA% >nul 2>nul && exit /b 0
 echo   Telechargement des executables WEB_SUITE (windows-x86_64)...
 curl -fsSL -o bin\.archive.zip https://github.com/pilou33620/web_suite/releases/download/binaires/web_suite-windows-x86_64.zip || goto echec
 curl -fsSL -o bin\.empreinte https://github.com/pilou33620/web_suite/releases/download/binaires/web_suite-windows-x86_64.zip.sha256 || goto echec

@@ -21,7 +21,7 @@ use std::path::Path;
 use std::process::Stdio;
 use std::sync::Arc;
 
-use commun::{chaine, http, verifications, verifier, Lanceur, Poste, Rep, WEB_SUITE};
+use commun::{chaine, http, verifications, verifier, Lanceur, Poste, Rep};
 use serde_json::json;
 
 const X: (&str, &str) = ("X-WebSuite", "1");
@@ -174,8 +174,8 @@ fn banc() {
         verifier("page du code en HTTPS", https(l.port, "/appairage", &ca).texte().contains("id=\"ca\""), true);
     }
 
-    // Mise à jour de WEB_SUITE au démarrage : avec un script relanceur (WEB_SUITE_RELANCEUR=1)
-    // le lanceur sort en 75 ; sinon il se relance lui-même et le bilan suit.
+    // Mise à jour de WEB_SUITE : annoncée au démarrage, installée par « Mettre à jour ». Avec un
+    // script relanceur (WEB_SUITE_RELANCEUR=1) le lanceur sort alors en 75 ; sinon il se relance.
     let git = |cwd: &Path, args: &[&str]| {
         let etat = poste.commande("git").args(["-c", "user.name=banc", "-c", "user.email=banc@example.com"]).args(args)
             .current_dir(cwd).stdout(Stdio::null()).stderr(Stdio::null()).status().unwrap();
@@ -185,6 +185,7 @@ fn banc() {
     let publier = |n: u32| {
         // un commit de plus sur le « GitHub » de WEB_SUITE
         fs::write(origine.join("lanceur").join("index.html"), format!("version {n}")).unwrap();
+        fs::write(origine.join("notes.txt"), "origine").unwrap();
         git(&origine, &["add", "-A"]);
         git(&origine, &["commit", "-m", &format!("version {n}")]);
     };
@@ -193,18 +194,34 @@ fn banc() {
     publier(1);
     git(&poste.tmp, &["clone", &chaine(&origine), &chaine(&suite)]);
     publier(2);
-    let (code, sortie) = poste.lancer(
-        WEB_SUITE, &["--port", "0", "--racine", &chaine(&poste.racine), "--sans-navigateur", "--local"],
-        &[("WEB_SUITE_DEPOT", &chaine(&suite)), ("WEB_SUITE_RELANCEUR", "1")]);
-    verifier("mise à jour avec relanceur : code 75",
-             (code, sortie.contains("[*] WEB_SUITE mis à jour, redémarrage.")), (75, true));
+    let suite_env = chaine(&suite);
+    let page = |n: u32| format!("version {n}").into_bytes();
+    let demander = |l: &Lanceur, id: &str| l.req("POST", "/api/maj", &[X], json!({"id": id}).to_string().as_bytes());
+    {
+        let mut l = poste.lanceur_maj(&["--local"], &[("WEB_SUITE_DEPOT", &suite_env), ("WEB_SUITE_RELANCEUR", "1")]);
+        verifier("mise à jour annoncée dans le terminal", l.sortie().contains("WEB_SUITE    1 mise à jour disponible."), true);
+        verifier("mise à jour annoncée à la page", l.get("/api/etat").json()["suite"]["maj"].clone(), json!("1 mise à jour disponible."));
+        verifier("rien n'est installé sans demande", l.get("/").corps, page(1));
+        verifier("sans X-WebSuite, refusé", l.req("POST", "/api/maj", &[], br#"{"id":"web_suite"}"#).code, 403);
+        verifier("outil inconnu", demander(&l, "autre").code, 400);
+        verifier("outil sans mise à jour", demander(&l, "web_3d").json()["ok"].clone(), json!(false));
+        // un fichier modifié sur ce poste : mis de côté, puis remis
+        fs::write(suite.join("notes.txt"), "à moi").unwrap();
+        verifier("mise à jour demandée", demander(&l, "web_suite").json()["ok"].clone(), json!(true));
+        verifier("mise à jour avec relanceur : code 75", l.fin(), 75);
+        verifier("la nouvelle page est là", fs::read(suite.join("lanceur").join("index.html")).unwrap(), page(2));
+        verifier("la modification locale aussi", fs::read_to_string(suite.join("notes.txt")).unwrap(), "à moi".to_string());
+    }
     #[cfg(unix)] // sous Windows le relancé est un enfant, que l'arrêt du lanceur laisserait
     {
         publier(3);
-        let mut l = poste.lanceur_maj(&["--local"], &[("WEB_SUITE_DEPOT", &chaine(&suite))]);
-        verifier("mise à jour sans relanceur : relancé, bilan transmis",
-                 l.sortie().contains("WEB_SUITE    Mis à jour (1 commit(s))."), true);
-        verifier("le relancé sert la nouvelle page", l.get("/").corps, b"version 3".to_vec());
+        let mut l = poste.lanceur_maj(&["--local"], &[("WEB_SUITE_DEPOT", &suite_env)]);
+        let depart = l.get("/api/etat").json()["depart"].clone();
+        verifier("sans relanceur, mise à jour demandée", demander(&l, "web_suite").json()["ok"].clone(), json!(true));
+        l.attendre("WEB_SUITE    À jour.");
+        l.relire_port();
+        verifier("le relancé sert la nouvelle page", l.get("/").corps, page(3));
+        verifier("la page sait qu'il a redémarré", l.get("/api/etat").json()["depart"] != depart, true);
         arret_propre(&mut l);
     }
     println!("OK : {} vérifications", verifications());

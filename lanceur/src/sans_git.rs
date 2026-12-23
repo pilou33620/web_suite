@@ -22,14 +22,15 @@ pub use web_tools_commun::production::est_copie_prod;
 
 pub type Ecrire<'a> = &'a dyn Fn(&str);
 
-/// Met à jour une copie de production depuis la publication « binaires » de `depot`
+/// Cherche (et installe, si `appliquer`) la mise à jour d'une copie de production depuis la publication « binaires » de `depot`
 /// (https://github.com/<compte>/<dépôt>), archive `<nom>-prod-<système>` : voir
 /// web_tools_commun::production.
 ///
-/// Renvoie les mêmes statuts que outils::maj_depot : 'maj', 'a_jour', 'hors_ligne', 'echec'.
-pub fn maj_archive(dossier: &Path, depot: &str, nom: &str, ecrire: Ecrire) -> &'static str {
-    match production::maj_archive(dossier, depot, nom, ecrire) {
+/// Renvoie les mêmes statuts que outils::maj_depot : 'maj', 'disponible', 'a_jour', 'hors_ligne', 'echec'.
+pub fn maj_archive(dossier: &Path, depot: &str, nom: &str, appliquer: bool, ecrire: Ecrire) -> &'static str {
+    match production::maj_archive(dossier, depot, nom, appliquer, ecrire) {
         Ok(Maj::MisAJour) => "maj",
+        Ok(Maj::Disponible) => "disponible",
         Ok(Maj::AJour) => "a_jour",
         Ok(Maj::HorsLigne) => "hors_ligne",
         Err(e) => {

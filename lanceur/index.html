@@ -63,12 +63,6 @@
     backdrop-filter: blur(6px);
   }
   #passer:hover { border-color: var(--text); }
-  #intro-maj {
-    position: absolute; left: 16px; right: 130px; bottom: calc(26px + env(safe-area-inset-bottom, 0px));
-    font: 500 11px/1.4 var(--mono); letter-spacing: .12em; text-transform: uppercase;
-    color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    pointer-events: none;
-  }
 
   /* ---------- lanceur ---------- */
   .page {
@@ -82,7 +76,7 @@
   header { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; }
   .marque { font: 400 17px/1 var(--display); letter-spacing: .06em; }
   .slogan { color: var(--muted); font-size: 12px; letter-spacing: .14em; padding-left: 18px; border-left: 1px solid var(--faint); }
-  header .droite { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+  header .droite { margin-left: auto; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .etat-global { color: var(--muted); font-size: 12px; letter-spacing: .14em; }
 
   .titre { text-align: center; margin: clamp(40px, 10vh, 110px) 0 clamp(28px, 5vh, 52px); }
@@ -141,6 +135,7 @@
              display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
   .version { color: var(--c); font: 500 11.5px/1.4 var(--mono); letter-spacing: .04em; }
+  .maj { color: #ffd2a3; font-size: 12px; }
   .code { padding: 8px 10px; border: 1px dashed var(--c); font: 500 13px/1.4 var(--mono); }
   .actions { margin-top: auto; display: flex; gap: 10px; flex-wrap: wrap; }
   button, .bouton {
@@ -183,7 +178,6 @@
 <div id="intro-voile" class="cache">
   <iframe id="intro" title="Animation d'introduction WEB·SUITE"></iframe>
   <button id="passer" type="button">Passer ›</button>
-  <div id="intro-maj" aria-live="polite"></div>
 </div>
 
 <div class="page" id="page">
@@ -191,6 +185,8 @@
     <span class="marque">WEB·SUITE</span>
     <span class="slogan">ÉLECTRONIQUE · RF · MÉCANIQUE</span>
     <div class="droite">
+      <span class="maj" id="maj-suite-texte" aria-live="polite"></span>
+      <button class="principal" id="maj-suite" type="button" hidden></button>
       <span class="etat-global" id="etat-global">CONNEXION…</span>
       <button class="discret" id="revoir" type="button" title="Rejouer l'animation d'introduction">↻ Intro</button>
     </div>
@@ -247,14 +243,16 @@ async function api(chemin, corps) {
 async function rafraichir() {
   clearTimeout(minuteur);
   try {
-    const d = await api('/api/etat');
+    const d = await api('/api/etat?page=1');
+    // Le lanceur a redémarré (mise à jour) : cette page est peut-être l'ancienne.
+    if (etat && etat.depart !== d.depart) return location.reload();
     etat = d;
     rendre();
     $('#etat-global').textContent = 'PRÊT';
   } catch (e) {
     $('#etat-global').textContent = 'LANCEUR ARRÊTÉ';
   }
-  const occupe = etat && etat.outils.some(o => ['installation', 'demarrage', 'maj'].includes(o.phase));
+  const occupe = etat && [...etat.outils, etat.suite || {}].some(o => ['installation', 'demarrage', 'maj'].includes(o.phase));
   minuteur = setTimeout(rafraichir, occupe ? 800 : 4000);
 }
 
@@ -296,6 +294,7 @@ function boutons(o) {
     b.push('<button class="principal" disabled>Mise à jour…</button>');
   } else {
     b.push('<button class="principal" data-action="lancer">▶ Lancer</button>');
+    if (o.maj) b.push('<button data-action="maj">⇩ Mettre à jour</button>');
     if (o.openems === false) b.push('<button data-action="openems" title="Télécharge l’archive binaire d’openEMS (~50 Mo) dans WEB_ANTENNA\\openEMS">⚙ Installer openEMS</button>');
   }
   if (o.a_envoyer && o.phase !== 'installation') b.push('<button data-action="envoyer" title="commit + push des projets de cet outil vers GitHub">⇧ Envoyer sur GitHub</button>');
@@ -318,11 +317,13 @@ function rendre() {
   $('#tout').textContent = manquants.length === d.outils.length
     ? '⇩ Télécharger les 3 outils' : `⇩ Télécharger les outils manquants (${manquants.length})`;
 
-  // Pendant l'intro : où en est la recherche de mises à jour de chaque outil.
-  const verifies = d.outils.filter(o => o.installe);
-  $('#intro-maj').textContent = verifies.some(o => o.phase === 'maj')
-    ? 'Mises à jour · ' + verifies.map(o => o.nom + (o.phase === 'maj' ? ' …' : ' ✓')).join('  ·  ')
-    : '';
+  // WEB·SUITE n'a pas de carte : sa mise à jour est proposée en haut de la page.
+  const s = d.suite || {};
+  $('#maj-suite').hidden = !s.maj;
+  $('#maj-suite').disabled = s.phase === 'maj';
+  $('#maj-suite').textContent = s.phase === 'maj' ? 'Mise à jour de WEB·SUITE…' : '⇩ Mettre à jour WEB·SUITE';
+  $('#maj-suite').title = s.maj || '';
+  $('#maj-suite-texte').textContent = s.maj ? (s.phase ? s.message : s.maj) : '';
 
   d.outils.forEach((o, i) => {
     let c = cartes.querySelector(`[data-id="${o.id}"]`);
@@ -337,6 +338,7 @@ function rendre() {
         <div class="sous">${o.sous_titre}</div>
         <div class="statut"></div>
         <div class="version" title="branche · commit git installés"></div>
+        <div class="maj" hidden></div>
         <div class="message"></div>
         <div class="code" hidden></div>
         <div class="actions"></div>`;
@@ -346,6 +348,9 @@ function rendre() {
     const st = c.querySelector('.statut');
     st.className = 'statut ' + cls; st.textContent = libelle;
     c.querySelector('.version').textContent = o.version ? 'Version ' + o.version : '';
+    const maj = c.querySelector('.maj');
+    maj.hidden = !o.maj || o.phase === 'maj';
+    maj.textContent = (o.maj || '') + (['actif', 'demarrage'].includes(o.phase) ? ' Arrêtez l’outil pour l’installer.' : '');
     let msg = o.message || (o.installe ? o.dossier : 'Sera cloné depuis GitHub dans ' + o.dossier);
     if (o.installe && !o.phase && o.openems === false) msg = 'Simulations : openEMS pas encore installé (bouton « Installer openEMS »).';
     c.querySelector('.message').textContent = msg;
@@ -372,7 +377,7 @@ function ongletAttente(o) {
   if (!w) return null;       // bloqueur de fenêtres : le bouton « Ouvrir » prendra le relais
   w.document.write(`<!doctype html><meta charset="utf-8"><title>${o.nom} — démarrage</title>
     <body style="margin:0;height:100vh;display:grid;place-items:center;background:#020617;color:#e6edff;font:500 14px/1.6 'IBM Plex Mono',Consolas,monospace;letter-spacing:.12em;text-align:center">
-    <div><div style="color:${o.couleur};font-size:22px;letter-spacing:.05em">${o.nom}</div>DÉMARRAGE DU SERVEUR…<br><span style="color:#8ea3d9;font-size:12px">vérification des mises à jour, quelques secondes</span></div>`);
+    <div><div style="color:${o.couleur};font-size:22px;letter-spacing:.05em">${o.nom}</div>DÉMARRAGE DU SERVEUR…<br><span style="color:#8ea3d9;font-size:12px">quelques secondes, un peu plus après une mise à jour</span></div>`);
   w.document.close();
   return w;
 }
@@ -390,6 +395,7 @@ cartes.addEventListener('click', async e => {
   try {
     const d = await api('/api/' + action, { id });
     etat.outils = d.outils; rendre();
+    if (d.ok === false && d.message) alert(`${o.nom} : ${d.message}`);
     // Fin de session : on propose tout de suite d'envoyer ce qui a changé.
     if (action === 'arreter' && d.outils.find(x => x.id === id).a_envoyer) await envoyer(o);
   } catch (err) {
@@ -430,6 +436,15 @@ async function envoyer(o) {
   } catch (err) { alert(`${o.nom} : ${err.message}`); }
   rafraichir();
 }
+
+$('#maj-suite').addEventListener('click', async () => {
+  $('#maj-suite').disabled = true;
+  try {
+    const d = await api('/api/maj', { id: 'web_suite' });
+    if (!d.ok) alert(d.message);
+  } catch (err) { alert(err.message); }
+  rafraichir();
+});
 
 $('#tout').addEventListener('click', async () => {
   $('#tout').disabled = true;
@@ -483,17 +498,7 @@ function brancherIntro() {
   let w;
   try { w = cadre.contentWindow; w.document; } catch (e) { return; }
   // Fin naturelle : on laisse l'écran final (les 3 cartes) un instant, puis fondu.
-  // Les mises à jour des outils tournent pendant l'animation : on les attend
-  // (30 s au plus) avant de rendre la main.
-  w.addEventListener('websuite:intro-end', () => {
-    const limite = Date.now() + 30000;
-    (function attendre() {
-      if (!introOuverte) return;
-      const enCours = etat && etat.outils.some(o => o.phase === 'maj');
-      if (enCours && Date.now() < limite) return setTimeout(attendre, 300);
-      fermerIntro(900);
-    })();
-  });
+  w.addEventListener('websuite:intro-end', () => fermerIntro(900));
   // Un clic ou une touche dans l'intro la saute : ici, cela veut dire « au lanceur ».
   const sauter = ev => { ev.stopPropagation(); ev.preventDefault(); fermerIntro(); };
   w.document.addEventListener('click', sauter, true);

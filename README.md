@@ -182,14 +182,16 @@ saisir sur https://github.com/login/device, depuis n'importe quel appareil.
 
 ## Mises à jour
 
-WEB_SUITE et les outils se mettent à jour au démarrage : `git pull --ff-only` pour un clone git,
-la publication « binaires » pour l'archive complète (voir *Installation*). Le bilan
-s'affiche dans la page et dans le terminal. Si des fichiers sont modifiés, le lanceur n'y touche
-pas ; un outil lancé ensuite refait alors sa propre vérification : il met ses modifications de
-côté (`git stash`), se met à jour, puis les reprend (`git stash pop`). Il la refait aussi quand la
-dernière vérification date de plus de 10 minutes.
-`--sans-maj` : le lanceur ne vérifie ni lui-même ni les outils au démarrage, mais un outil lancé
-ensuite fait quand même sa propre vérification.
+Au démarrage, puis toutes les 6 h, le lanceur **cherche** les mises à jour de WEB_SUITE et des outils ;
+il n'en installe aucune tout seul. La page dit « 3 mises à jour disponibles » et propose
+« Mettre à jour » sur la carte de l'outil (en haut de la page pour WEB_SUITE, qui redémarre ensuite) ; le
+terminal l'affiche aussi. « Lancer » ouvre la version installée. Il faut arrêter l'outil avant de le
+mettre à jour, et tous les outils avant de mettre à jour WEB_SUITE.
+Un clic fait `git pull --ff-only` pour un clone git, ou prend la publication « binaires » pour l'archive
+complète (voir *Installation*). Des fichiers modifiés sur le poste sont mis de côté, puis remis.
+`PROJETS/` reste synchronisé automatiquement. Un outil lancé seul (`demarrer_<OUTIL>`) annonce ses mises
+à jour dans son terminal, sans les installer.
+`--sans-maj` : ne pas chercher les mises à jour.
 
 ## Options
 

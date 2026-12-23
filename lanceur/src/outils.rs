@@ -23,7 +23,7 @@ pub use crate::catalogue::{dossier, est_installe, par_id, Outil, CATALOGUE};
 use crate::processus::{quel, sans_fenetre, sortie as sortie_commande, Sortie, WINDOWS};
 use crate::projets;
 
-const DELAI_DEMARRAGE: f64 = 90.0; // s : la vérification GitHub des outils peut prendre du temps
+const DELAI_DEMARRAGE: f64 = 90.0; // s : le démarreur peut télécharger ou compiler l'exécutable
 // Envoi automatique de ce qui a été enregistré hors ligne : un essai au
 // démarrage, puis toutes les minutes tant que quelque chose attend, en
 // espaçant jusqu'à 5 min si GitHub reste injoignable (hors ligne, un essai échoue
@@ -53,7 +53,7 @@ fn re_code() -> &'static Regex {
 
 pub type Ecrire<'a> = &'a dyn Fn(&str);
 
-fn maintenant() -> f64 {
+pub fn maintenant() -> f64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs_f64()).unwrap_or(0.0)
 }
 
@@ -92,9 +92,11 @@ pub fn git_disponible() -> bool {
 // ---------------------------------------------------------------------------
 // Mise à jour (git pull), pour WEB_SUITE comme pour les outils
 // ---------------------------------------------------------------------------
-// Statuts après lesquels l'outil n'a pas à refaire sa propre vérification.
-const MAJ_FAITE: &[&str] = &["a_jour", "maj", "hors_ligne", "sans_git"];
-const FRAICHEUR_MAJ: f64 = 600.0; // s : au-delà, l'outil revérifie lui-même à son lancement
+/// WEB_SUITE lui-même, à côté des outils du catalogue.
+pub const SUITE: &str = "web_suite";
+const DEPOT_SUITE: &str = "https://github.com/pilou33620/web_suite";
+// Un lanceur laissé ouvert des jours (Raspberry Pi) revoit les mises à jour sans redémarrer.
+const REVOIR_MAJ: Duration = Duration::from_secs(6 * 3600);
 
 /// Bilan affiché en console quand maj_depot n'a rien écrit (copie zip, sans .git).
 pub fn bilan_sans_texte(statut: &str) -> &str {
@@ -107,16 +109,16 @@ fn git(dossier: &Path, args: &[&str], delai: f64) -> io::Result<Sortie> {
     sortie_commande(sans_fenetre(&mut cmd), delai, None)
 }
 
-/// git pull --ff-only si la branche distante est en avance et rien n'est modifié.
+/// Cherche la mise à jour d'un dépôt ; ne l'installe (git pull --ff-only) que si `appliquer`.
 ///
-/// Renvoie 'maj', 'a_jour', 'hors_ligne', 'sans_git', 'modifie' (fichiers
-/// modifiés : rien n'est touché) ou 'echec'.
+/// Renvoie 'disponible' (en attente, rien n'est touché), 'maj' (installée), 'a_jour',
+/// 'hors_ligne', 'sans_git' ou 'echec'.
 ///
 /// Une copie de production (sans .git ni sources) se met à jour depuis la publication
 /// « binaires » : `archive` = (https://github.com/<compte>/<dépôt>, préfixe des archives).
-pub fn maj_depot(dossier: &Path, archive: (&str, &str), ecrire: Ecrire) -> &'static str {
+pub fn maj_depot(dossier: &Path, archive: (&str, &str), appliquer: bool, ecrire: Ecrire) -> &'static str {
     if crate::sans_git::est_copie_prod(dossier) {
-        return crate::sans_git::maj_archive(dossier, archive.0, archive.1, ecrire);
+        return crate::sans_git::maj_archive(dossier, archive.0, archive.1, appliquer, ecrire);
     }
     if !dossier.join(".git").is_dir() {
         return "sans_git"; // copie zip des sources : rien à comparer
@@ -134,21 +136,27 @@ pub fn maj_depot(dossier: &Path, archive: (&str, &str), ecrire: Ecrire) -> &'sta
             ecrire("Aucune branche distante suivie.");
             return Ok("a_jour");
         }
-        let retard = git(dossier, &["rev-list", "HEAD..@{u}", "--count"], 10.0)?.stdout.trim().to_string();
-        if retard.parse::<u64>().map_or(true, |n| n == 0) {
+        let retard: u64 = git(dossier, &["rev-list", "HEAD..@{u}", "--count"], 10.0)?.stdout.trim().parse().unwrap_or(0);
+        if retard == 0 {
             ecrire("À jour.");
             return Ok("a_jour");
         }
-        if !git(dossier, &["status", "--porcelain", "-uno"], 10.0)?.stdout.trim().is_empty() {
-            ecrire(&format!("{} mise(s) à jour disponible(s), mais des fichiers sont modifiés.", retard));
-            return Ok("modifie");
+        let s = if retard > 1 { "s" } else { "" };
+        if !appliquer {
+            ecrire(&format!("{retard} mise{s} à jour disponible{s}."));
+            return Ok("disponible");
         }
-        ecrire(&format!("{} mise(s) à jour, téléchargement…", retard));
-        if git(dossier, &["pull", "--ff-only", "--quiet"], 60.0)?.code != 0 {
+        ecrire(&format!("{retard} mise{s} à jour, téléchargement…"));
+        // --autostash : les fichiers modifiés sur ce poste sont mis de côté, puis remis
+        if git(dossier, &["pull", "--ff-only", "--autostash", "--quiet"], 60.0)?.code != 0 {
             ecrire("git pull a échoué : on garde la version actuelle.");
             return Ok("echec");
         }
-        ecrire(&format!("Mis à jour ({} commit(s)).", retard));
+        if !git(dossier, &["ls-files", "--unmerged"], 10.0)?.stdout.trim().is_empty() {
+            ecrire("Mis à jour, mais vos modifications locales sont en conflit : elles restent dans « git stash list ».");
+            return Ok("maj");
+        }
+        ecrire(&format!("Mis à jour ({retard} commit{s})."));
         Ok("maj")
     };
     essai().unwrap_or_else(|_| {
@@ -524,7 +532,7 @@ pub struct Gestionnaire {
     envoi_auto: Mutex<EnvoiAuto>,
     job: Job,
     etats: Mutex<HashMap<&'static str, Etat>>,
-    verifs: Mutex<HashMap<&'static str, (&'static str, f64, String)>>, // id -> (statut maj_depot, heure, dernier message)
+    verifs: Mutex<HashMap<&'static str, (&'static str, String)>>, // id -> (statut maj_depot, dernier message)
     maj_finie: HashMap<&'static str, Evenement>,
     journaux: PathBuf,
 }
@@ -570,6 +578,11 @@ fn code_du_journal(journal: &Path, e: &mut Etat) -> Option<String> {
     (maintenant() - vu < DUREE_CODE).then(|| code.clone())
 }
 
+/// WEB_SUITE, puis les outils du catalogue.
+fn ids() -> impl Iterator<Item = &'static str> {
+    std::iter::once(SUITE).chain(CATALOGUE.iter().map(|o| o.id))
+}
+
 impl Gestionnaire {
     pub fn new(racine: &Path, reseau: bool) -> Arc<Self> {
         let journaux = crate::catalogue::ici().join("journaux");
@@ -581,9 +594,9 @@ impl Gestionnaire {
             jeton: Mutex::new(None),
             envoi_auto: Mutex::new(EnvoiAuto::default()),
             job: Job::new(),
-            etats: Mutex::new(CATALOGUE.iter().map(|o| (o.id, Etat::default())).collect()),
+            etats: Mutex::new(ids().map(|id| (id, Etat::default())).collect()),
             verifs: Mutex::new(HashMap::new()),
-            maj_finie: CATALOGUE.iter().map(|o| (o.id, Evenement::new())).collect(),
+            maj_finie: ids().map(|id| (id, Evenement::new())).collect(),
             journaux,
         })
     }
@@ -620,10 +633,23 @@ impl Gestionnaire {
                 "version": version(&dossier(o, &self.racine)),
                 "phase": e.phase, "message": e.message,
                 "url": e.url, "port": e.port, "a_envoyer": a_envoyer,
+                "maj": self.maj_disponible(o.id),
                 "code_appairage": code_du_journal(&self.journal(o.id), e),
             }));
         }
         Value::Array(sortie)
+    }
+
+    /// WEB_SUITE lui-même : sa version, et sa mise à jour en attente ou en cours.
+    pub fn etat_suite(&self) -> Value {
+        let etats = self.etats();
+        let e = &etats[SUITE];
+        json!({"version": version(&self.racine), "maj": self.maj_disponible(SUITE), "phase": e.phase, "message": e.message})
+    }
+
+    /// « 3 mises à jour disponibles. », None s'il n'y en a pas.
+    fn maj_disponible(&self, id: &str) -> Option<String> {
+        self.verifs.lock().unwrap().get(id).filter(|(statut, _)| *statut == "disponible").map(|(_, texte)| texte.clone())
     }
 
     pub fn envoi_auto(&self) -> Value {
@@ -679,36 +705,75 @@ impl Gestionnaire {
     }
 
     // -- actions -------------------------------------------------------------
-    /// Cherche les mises à jour de chaque outil installé, en parallèle et en fond.
-    ///
-    /// Lancé au démarrage du lanceur, pendant l'animation : les outils lancés
-    /// ensuite reçoivent --sans-maj et démarrent sans refaire la vérification.
-    pub fn verifier_maj_outils(self: &Arc<Self>) {
-        for o in CATALOGUE {
-            if !est_installe(o, &self.racine) {
+    /// Cherche les mises à jour de WEB_SUITE et de chaque outil installé, en parallèle et en
+    /// fond, sans rien installer : la page propose alors « Mettre à jour ».
+    pub fn verifier_maj(self: &Arc<Self>) {
+        for id in ids() {
+            if par_id(id).is_some_and(|o| !est_installe(o, &self.racine)) {
                 continue;
             }
-            if let Some(e) = self.etats().get_mut(o.id) {
-                e.phase = Some("maj");
-                e.message = "Recherche de mises à jour…".to_string();
-            }
-            self.maj_finie[o.id].poser(false);
+            self.maj_finie[id].poser(false);
             let g = self.clone();
-            std::thread::spawn(move || {
-                let dernier = Mutex::new(String::new());
-                let statut = maj_depot(&dossier(o, &g.racine), (o.depot.trim_end_matches(".git"), o.id), &|texte| {
-                    *dernier.lock().unwrap() = texte.to_string();
-                    g.noter(o.id, texte);
-                });
-                g.verifs.lock().unwrap().insert(o.id, (statut, maintenant(), dernier.into_inner().unwrap()));
-                if let Some(e) = g.etats().get_mut(o.id) {
-                    if e.phase == Some("maj") {
-                        e.phase = None;
-                    }
-                }
-                g.maj_finie[o.id].poser(true);
+            std::thread::spawn(move || loop {
+                g.maj(id, false, &|_| {});
+                g.maj_finie[id].poser(true);
+                std::thread::sleep(REVOIR_MAJ);
             });
         }
+    }
+
+    /// Cherche la mise à jour de `id`, l'installe si `appliquer`, et retient le résultat.
+    fn maj(&self, id: &'static str, appliquer: bool, ecrire: Ecrire) -> &'static str {
+        let (ou, depot) = match par_id(id) {
+            Some(o) => (dossier(o, &self.racine), o.depot.trim_end_matches(".git")),
+            None => (crate::catalogue::depot(), DEPOT_SUITE),
+        };
+        let dernier = Mutex::new(String::new());
+        let statut = maj_depot(&ou, (depot, id), appliquer, &|texte| {
+            *dernier.lock().unwrap() = texte.to_string();
+            ecrire(texte);
+        });
+        // une installation ratée, ou GitHub injoignable, laisse la mise à jour proposée
+        if !matches!(statut, "echec" | "hors_ligne") || self.maj_disponible(id).is_none() {
+            self.verifs.lock().unwrap().insert(id, (statut, dernier.into_inner().unwrap()));
+        }
+        statut
+    }
+
+    /// Le bouton « Mettre à jour » : installe en fond la mise à jour trouvée. `a_la_fin` reçoit
+    /// true si elle est en place. Refusé (Err : pourquoi) tant que l'outil tourne, et pour
+    /// WEB_SUITE, qui redémarre, tant qu'un outil tourne : le travail non enregistré serait perdu.
+    pub fn mettre_a_jour(self: &Arc<Self>, id: &str, a_la_fin: fn(bool)) -> Result<(), &'static str> {
+        let id = ids().find(|i| *i == id).ok_or("outil inconnu")?;
+        if self.maj_disponible(id).is_none() {
+            return Err("Pas de mise à jour en attente.");
+        }
+        {
+            let mut etats = self.etats();
+            let occupe = |e: &Etat| e.en_route() || matches!(e.phase, Some("installation" | "maj"));
+            if etats[SUITE].phase == Some("maj") {
+                return Err("WEB·SUITE est en cours de mise à jour.");
+            }
+            if id == SUITE && etats.values().any(occupe) {
+                return Err("Arrêtez les outils avant de mettre à jour WEB·SUITE.");
+            }
+            if occupe(&etats[id]) {
+                return Err("Arrêtez l'outil avant de le mettre à jour.");
+            }
+            let e = etats.get_mut(id).expect("identifiant connu");
+            e.phase = Some("maj");
+            e.message = "Mise à jour…".to_string();
+        }
+        let g = self.clone();
+        std::thread::spawn(move || {
+            let ok = matches!(g.maj(id, true, &|t| g.noter(id, t)), "maj" | "a_jour");
+            if !(ok && id == SUITE) {
+                // WEB_SUITE à jour reste en « maj » jusqu'à son redémarrage : rien ne se lance entre-temps
+                g.etats().get_mut(id).expect("identifiant connu").phase = if ok { None } else { Some("erreur") };
+            }
+            a_la_fin(ok);
+        });
+        Ok(())
     }
 
     /// La vérification du démarrage de l'outil est-elle finie ?
@@ -726,13 +791,7 @@ impl Gestionnaire {
         }
         Some(match self.verifs.lock().unwrap().get(oid) {
             None => String::new(),
-            Some((statut, _, texte)) => if texte.is_empty() { bilan_sans_texte(statut) } else { texte }.to_string(),
-        })
-    }
-
-    fn maj_deja_faite(&self, oid: &str) -> bool {
-        self.verifs.lock().unwrap().get(oid).is_some_and(|(statut, quand, _)| {
-            MAJ_FAITE.contains(statut) && maintenant() - quand < FRAICHEUR_MAJ
+            Some((statut, texte)) => if texte.is_empty() { bilan_sans_texte(statut) } else { texte }.to_string(),
         })
     }
 
@@ -757,7 +816,7 @@ impl Gestionnaire {
         {
             let mut etats = self.etats();
             let e = etats.get_mut(o.id).expect("outil du catalogue");
-            if e.phase == Some("installation") {
+            if matches!(e.phase, Some("installation" | "maj")) {
                 return false;
             }
             e.phase = Some("installation");
@@ -778,17 +837,20 @@ impl Gestionnaire {
 
     pub fn lancer(self: &Arc<Self>, oid: &str) -> bool {
         let Some(o) = par_id(oid) else { return false };
-        self.maj_finie[o.id].attendre(90.0); // vérification du démarrage pas finie : on l'attend
         let en_route = self.etats().get(o.id).is_some_and(|e| e.en_route());
         if !en_route && git_disponible() {
             // La lib ou un projet a pu changer sur un autre PC depuis le démarrage.
             self.noter(o.id, &projets::tirer(&self.racine));
         }
         let mut etats = self.etats();
+        let suite_maj = etats[SUITE].phase == Some("maj"); // le lanceur va redémarrer
         let e = etats.get_mut(o.id).expect("outil du catalogue");
         self.actualiser(o, e);
         if e.en_route() {
             return true;
+        }
+        if suite_maj || e.phase == Some("maj") {
+            return false;
         }
         let Some(mut cmd) = crate::catalogue::demarreur(&dossier(o, &self.racine), o.nom) else {
             e.phase = Some("erreur");
@@ -798,10 +860,7 @@ impl Gestionnaire {
         let port = port_libre(o.port);
         cmd.extend(["--port".into(), port.to_string()]);
         cmd.extend(o.args.iter().filter(|x| !(self.reseau && **x == "--local")).map(|x| x.to_string()));
-        let deja_maj = self.maj_deja_faite(o.id);
-        if deja_maj {
-            cmd.push("--sans-maj".into());
-        }
+        cmd.push("--sans-maj".into()); // c'est le lanceur qui cherche les mises à jour
         cmd.extend(projets::arguments(o.id, &self.racine, self.reseau));
         let journal = self.journal(o.id);
         tourner(&journal);
@@ -849,7 +908,7 @@ impl Gestionnaire {
         e.port = Some(port);
         e.url = None;
         e.debut = maintenant();
-        e.message = if deja_maj { "Démarrage…" } else { "Démarrage (vérification des mises à jour)…" }.to_string();
+        e.message = "Démarrage…".to_string();
         true
     }
 

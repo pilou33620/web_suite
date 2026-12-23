@@ -57,18 +57,22 @@ En mode réseau, le lanceur exige un jeton de tout appareil autre que le serveur
 
 ## Mises à jour
 
-Chaque dépôt garde son propre git et se met à jour par `git pull --ff-only`. Si des
-fichiers sont modifiés, « des fichiers sont modifiés » s'affiche et le lanceur n'y touche pas ; un
-outil lancé ensuite refait sa propre vérification : `git stash`, mise à jour, `git stash pop`.
+Chaque dépôt garde son propre git. Le lanceur cherche les mises à jour (`git fetch`) au démarrage puis
+toutes les 6 h, en parallèle et en fond ; rien n'est installé sans un clic.
 
-- **WEB_SUITE** se vérifie avant d'ouvrir son serveur et redémarre seul s'il vient d'être
-  mis à jour.
-- **Les outils installés** se vérifient en parallèle pendant l'animation d'intro : la carte
-  affiche « Mise à jour… » et le bandeau « Mises à jour · WEB_CAO ✓ … ». L'intro attend
-  la fin (30 s au plus). Un outil lancé dans les 10 minutes qui suivent reçoit
-  `--sans-maj` ; au-delà, il revérifie lui-même.
+- **« Mettre à jour » sur une carte** (`POST /api/maj {"id": "web_cao"}`) : `git pull --ff-only
+  --autostash`. Des fichiers modifiés sont mis de côté puis remis ; en conflit, ils restent dans
+  `git stash list` et la carte le dit. Refusé tant que l'outil tourne. L'exécutable suit au prochain
+  « Lancer » (`scripts/binaires`).
+- **« Mettre à jour WEB·SUITE »**, en haut de la page (`"id": "web_suite"`) : même chose, puis le lanceur
+  sort en 75 et `demarrer_WEB_SUITE` le relance ; la page se recharge seule. Refusé tant qu'un outil
+  tourne : le redémarrage l'arrêterait.
+- **Les outils** sont toujours lancés avec `--sans-maj` : c'est le lanceur qui cherche. Lancés seuls,
+  ils annoncent leurs mises à jour dans leur terminal, sans les installer.
+- **`scripts/binaires`** ne télécharge un exécutable que si celui du poste est plus ancien que les pages.
+  L'exécutable publié est toujours le dernier de `main` : il peut être plus récent que les pages.
 - **Terminal** : une ligne pour WEB_SUITE et une par outil, par exemple
-  `WEB_CAO  installé · Mis à jour (2 commit(s)).`, `installé · À jour.` ou
+  `WEB_CAO  installé · 2 mises à jour disponibles.`, `installé · À jour.` ou
   `GitHub injoignable : mise à jour ignorée.`. Un outil qui dépasse 30 s s'affiche plus bas
   dès qu'il a fini.
 
@@ -333,7 +337,7 @@ Bancs (`lanceur/tests/`) :
 
 - `banc_serveur` : `Host` étranger, `X-WebSuite`, taille des requêtes,
   jeton du mode réseau (refus, cookie, poste local exempté), code d'appairage (usage
-  unique, cinq erreurs puis pause), HTTPS, mise à jour de WEB_SUITE au démarrage.
+  unique, cinq erreurs puis pause), HTTPS, mise à jour de WEB_SUITE annoncée puis demandée.
 - `banc_dependances` : un outil dont le `demarrer_<NOM>` est là est installé, sans rien d'autre
   à installer, et aucune question openEMS n'est posée hors Windows.
 - `banc_traces_ia` : plus aucune trace de l'ancien assistant IA, ici et dans les clones des outils.

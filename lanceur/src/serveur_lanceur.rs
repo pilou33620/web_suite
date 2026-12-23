@@ -63,7 +63,7 @@ fn jeton_reseau() -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Mise à jour de WEB_SUITE elle-même, comme les outils le font au démarrage
+// Mises à jour : cherchées au démarrage, installées par le bouton de la page
 // ---------------------------------------------------------------------------
 // Attente des vérifications des outils avant d'afficher leur bilan en console.
 // Au-delà, le bilan d'un outil s'affiche plus bas, dès qu'il arrive.
@@ -73,33 +73,11 @@ fn vider() {
     let _ = std::io::stdout().flush();
 }
 
-/// -> (true si WEB_SUITE vient d'être mis à jour et doit redémarrer, dernier message).
-const DEPOT_WEB_SUITE: &str = "https://github.com/pilou33620/web_suite";
-
-fn verifier_et_appliquer_maj() -> (bool, String) {
-    println!("  Recherche de mises à jour de WEB_SUITE...");
-    vider();
-    let dernier = std::cell::RefCell::new(String::new());
-    let statut = outils::maj_depot(&depot(), (DEPOT_WEB_SUITE, "web_suite"), &|texte| {
-        *dernier.borrow_mut() = texte.to_string();
-        println!("    {}", texte);
-        vider();
-    });
-    let dernier = dernier.into_inner();
-    let texte = if dernier.is_empty() { outils::bilan_sans_texte(statut).to_string() } else { dernier };
-    if statut != "maj" {
-        return (false, texte);
-    }
-    println!("  [*] WEB_SUITE mis à jour, redémarrage.");
-    vider();
-    (true, texte)
-}
-
 /// -> ([(outil, état pour le bandeau)], [outils dont la vérification tourne encore]).
 fn bilans_outils(g: &Gestionnaire, racine: &Path, verifie: bool) -> (Vec<(&'static Outil, String)>, Vec<&'static Outil>) {
     let installe = |o: &Outil| outils::est_installe(o, racine);
-    if verifie && CATALOGUE.iter().any(|o| installe(o) && !g.maj_est_finie(o.id)) {
-        println!("  Recherche de mises à jour des outils...");
+    if verifie && !g.maj_est_finie(outils::SUITE) {
+        println!("  Recherche de mises à jour...");
         vider();
     }
     let limite = Instant::now() + Duration::from_secs_f64(DELAI_BILAN_MAJ);
@@ -136,16 +114,17 @@ unsafe extern "system" fn ctrl_c_ignore(evenement: u32) -> i32 {
     (evenement == windows_sys::Win32::System::Console::CTRL_C_EVENT) as i32
 }
 
-fn redemarrer(bilan: &str) -> ! {
+/// WEB_SUITE vient d'être mis à jour : la nouvelle version prend la place de celle-ci.
+fn redemarrer() -> ! {
+    println!("  [*] WEB_SUITE mis à jour, redémarrage.");
     vider();
     if std::env::var("WEB_SUITE_RELANCEUR").as_deref() == Ok("1") {
         // Le script demarrer_* reboucle : il récupère le nouvel exécutable et le relance
         // (ce binaire-ci ne peut pas se recompiler).
         std::process::exit(75);
     }
-    // Le bilan passe au nouveau lanceur, qui l'affiche avec celui des outils.
     let mut cmd = std::process::Command::new(std::env::current_exe().unwrap_or_else(|_| "web_suite".into()));
-    cmd.args(std::env::args_os().skip(1)).env("WEB_SUITE_DEJA_MAJ", "1").env("WEB_SUITE_BILAN_MAJ", bilan);
+    cmd.args(std::env::args_os().skip(1)).env("WEB_SUITE_DEJA_MAJ", "1");
     #[cfg(unix)]
     {
         // Linux, Pi : le nouveau lanceur REMPLACE celui-ci, comme le
@@ -212,6 +191,8 @@ pub struct Lanceur {
     pub appairage: Option<Appairage>,
     /// les appareils connectés, dans ce terminal
     visites: Visites,
+    /// l'heure du démarrage
+    depart: f64,
 }
 
 fn erreur(code: u16, texte: &str) -> Reponse {
@@ -233,7 +214,7 @@ fn texte_de(v: Option<&Value>) -> String {
 
 impl Lanceur {
     pub fn new(gestionnaire: Arc<Gestionnaire>, jeton: Option<String>, appairage: Option<Appairage>) -> Self {
-        Lanceur { gestionnaire, jeton, appairage, visites: Visites::new("WEB·SUITE", None) }
+        Lanceur { gestionnaire, jeton, appairage, visites: Visites::new("WEB·SUITE", None), depart: outils::maintenant() }
     }
 
     pub fn servir(&self, r: &mut Requete) -> Reponse {
@@ -325,13 +306,18 @@ impl Lanceur {
             return self.fichier(nom);
         }
         if chemin == "/api/etat" {
+            if r.param("page").is_some() {
+                VISITE.store(true, Ordering::SeqCst); // le panneau « Claude » du lanceur lit aussi cette route
+            }
             return Reponse::json(
                 200,
                 &json!({
                     "racine": g.racine.to_string_lossy(), "git": outils::git_disponible(),
                     "projets": projets::dossier(&g.racine).to_string_lossy(), "outils": g.etat(),
                     "envoi_auto": g.envoi_auto(),
-                    "version": outils::version(&g.racine),
+                    "version": outils::version(&g.racine), "suite": g.etat_suite(),
+                    // change au redémarrage : la page se recharge alors
+                    "depart": self.depart,
                 }),
             );
         }
@@ -394,6 +380,14 @@ impl Lanceur {
             }
             let (ok, texte) = g.envoyer(o.id, &texte_de(corps.get("message")));
             return Reponse::json(200, &json!({"ok": ok, "message": texte, "outils": g.etat()}));
+        }
+        if chemin == "/api/maj" {
+            let Some(id) = oid.filter(|id| *id == outils::SUITE || par_id(id).is_some()) else { return erreur(400, "outil inconnu") };
+            let fait = g.mettre_a_jour(id, if id == outils::SUITE { redemarrer_ensuite } else { |_| {} });
+            return Reponse::json(
+                200,
+                &json!({"ok": fait.is_ok(), "message": fait.err().unwrap_or(""), "suite": g.etat_suite(), "outils": g.etat()}),
+            );
         }
         if !["/api/installer", "/api/lancer", "/api/arreter", "/api/openems"].contains(&chemin) {
             return erreur(404, "action inconnue");
@@ -458,6 +452,16 @@ fn ouvrir_navigateur(url: &str) {
 }
 
 static ARRET: AtomicBool = AtomicBool::new(false);
+static RELANCER: AtomicBool = AtomicBool::new(false);
+static VISITE: AtomicBool = AtomicBool::new(false); // une page ouverte suit l'état de ce lanceur
+
+/// La fin de la mise à jour de WEB_SUITE : installée, le lanceur s'arrête et redémarre.
+fn redemarrer_ensuite(ok: bool) {
+    if ok {
+        RELANCER.store(true, Ordering::SeqCst);
+        ARRET.store(true, Ordering::SeqCst);
+    }
+}
 
 #[cfg(unix)]
 extern "C" fn sur_signal(_: libc::c_int) {
@@ -574,21 +578,6 @@ pub fn principal(argv: &[String]) -> i32 {
         vider();
     });
 
-    let deja_maj = std::env::var("WEB_SUITE_DEJA_MAJ").as_deref() == Ok("1");
-    let mut bilan_suite = std::env::var("WEB_SUITE_BILAN_MAJ").ok().filter(|b| !b.is_empty()).unwrap_or_else(|| {
-        if deja_maj { "mis à jour, redémarré." } else { "" }.to_string()
-    });
-    std::env::remove_var("WEB_SUITE_BILAN_MAJ");
-    if !verifier_maj {
-        bilan_suite = "mises à jour non vérifiées (--sans-maj)".to_string();
-    } else if !deja_maj {
-        let (a_relancer, bilan) = verifier_et_appliquer_maj();
-        if a_relancer {
-            redemarrer(&bilan);
-        }
-        bilan_suite = bilan;
-    }
-
     // Premier démarrage sans aucun outil : autant demander tout de suite, en
     // console, lequel télécharger. La page le propose aussi, pour les autres cas.
     let terminal = std::io::stdin().is_terminal();
@@ -613,8 +602,7 @@ pub fn principal(argv: &[String]) -> i32 {
     let g = Gestionnaire::new(&racine, reseau);
     let lanceur = Arc::new(Lanceur::new(g.clone(), reseau.then(jeton_reseau), reseau.then(|| Appairage::new(None, ""))));
     if verifier_maj {
-        // Pendant l'animation d'intro : les outils lancés ensuite n'ont plus à le faire.
-        g.verifier_maj_outils();
+        g.verifier_maj();
     }
     let serveur = match Serveur::ouvrir(port, reseau, 10) {
         Ok(serveur) => serveur,
@@ -673,7 +661,8 @@ pub fn principal(argv: &[String]) -> i32 {
     }
     println!("  Outils    {}", racine.display());
     println!("  Projets   {}", projets::dossier(&racine).display());
-    println!("            {:<12} {}", "WEB_SUITE", bilan_suite);
+    let bilan_suite = if verifier_maj { g.bilan_maj(outils::SUITE, DELAI_BILAN_MAJ) } else { Some("mises à jour non vérifiées (--sans-maj)".to_string()) };
+    println!("            {:<12} {}", "WEB_SUITE", bilan_suite.as_deref().unwrap_or("vérification des mises à jour en cours..."));
     for (o, etat) in &etats_outils {
         println!("            {:<12} {}", o.nom, etat);
     }
@@ -697,8 +686,13 @@ pub fn principal(argv: &[String]) -> i32 {
     } else {
         let url = url.clone();
         std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(600));
-            ouvrir_navigateur(&url);
+            // Relancé après une mise à jour, la page est en général déjà ouverte et se recharge
+            // seule : on n'en ouvre une autre que si aucune ne s'est manifestée.
+            let relance = std::env::var("WEB_SUITE_DEJA_MAJ").as_deref() == Ok("1");
+            std::thread::sleep(Duration::from_millis(if relance { 5000 } else { 600 }));
+            if !(relance && VISITE.load(Ordering::SeqCst)) {
+                ouvrir_navigateur(&url);
+            }
         });
         if let Some(a) = &lanceur.appairage {
             a.preparer();
@@ -718,5 +712,8 @@ pub fn principal(argv: &[String]) -> i32 {
     println!("\n  Arrêt.");
     g.arreter_tout();
     serveur.arreter();
+    if RELANCER.load(Ordering::SeqCst) {
+        redemarrer();
+    }
     0
 }

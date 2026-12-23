@@ -173,12 +173,12 @@ impl Poste {
         fs::read_to_string(&self.fichier_jeton).unwrap().trim().to_string()
     }
 
-    /// Le lanceur, sans mise à jour de WEB_SUITE au démarrage.
+    /// Le lanceur, sans recherche de mises à jour.
     pub fn lanceur(&self, options: &[&str], env: &[(&str, &str)]) -> Lanceur {
         Lanceur::new(self, options, env, false)
     }
 
-    /// Le lanceur, qui cherche sa mise à jour au démarrage.
+    /// Le lanceur, qui cherche les mises à jour au démarrage.
     pub fn lanceur_maj(&self, options: &[&str], env: &[(&str, &str)]) -> Lanceur {
         Lanceur::new(self, options, env, true)
     }
@@ -226,10 +226,29 @@ impl Lanceur {
         if options.contains(&"--reseau") {
             l.attendre("Code d'appairage");
         }
-        let sortie = l.sortie();
-        let re = regex::Regex::new(r"Adresse   http://127\.0\.0\.1:(\d+)/").unwrap();
-        l.port = re.captures(&sortie).unwrap_or_else(|| panic!("adresse attendue dans :\n{sortie}"))[1].parse().unwrap();
+        l.relire_port();
         l
+    }
+
+    /// Le port de la dernière adresse affichée (relancé, le lanceur peut en changer).
+    pub fn relire_port(&mut self) {
+        self.attendre("Navigateur non ouvert");
+        let sortie = self.sortie();
+        let re = regex::Regex::new(r"Adresse   http://127\.0\.0\.1:(\d+)/").unwrap();
+        self.port = re.captures_iter(&sortie).last().unwrap_or_else(|| panic!("adresse attendue dans :\n{sortie}"))[1].parse().unwrap();
+    }
+
+    /// Attend que le lanceur s'arrête de lui-même : -> code de sortie.
+    pub fn fin(&mut self) -> i32 {
+        let fin = Instant::now() + Duration::from_secs(20);
+        loop {
+            if let Some(etat) = self.proc.try_wait().unwrap() {
+                std::thread::sleep(Duration::from_millis(100)); // le fil de lecture vide le tuyau
+                return etat.code().unwrap_or(-1);
+            }
+            assert!(Instant::now() < fin, "le lanceur ne s'arrête pas :\n{}", self.sortie());
+            std::thread::sleep(Duration::from_millis(10));
+        }
     }
 
     pub fn sortie(&self) -> String {
@@ -263,16 +282,7 @@ impl Lanceur {
     #[cfg(unix)]
     pub fn arreter(&mut self) -> i32 {
         unsafe { libc::kill(self.proc.id() as libc::pid_t, libc::SIGTERM) };
-        let fin = Instant::now() + Duration::from_secs(20);
-        loop {
-            if let Some(etat) = self.proc.try_wait().unwrap() {
-                // le temps que le fil de lecture vide le tuyau
-                std::thread::sleep(Duration::from_millis(100));
-                return etat.code().unwrap_or(-1);
-            }
-            assert!(Instant::now() < fin, "le lanceur ne s'arrête pas :\n{}", self.sortie());
-            std::thread::sleep(Duration::from_millis(10));
-        }
+        self.fin()
     }
 }
 

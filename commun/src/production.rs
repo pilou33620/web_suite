@@ -39,6 +39,8 @@ const EMPREINTE_LOCALE: &str = "prod.sha256"; // dans bin/
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Maj {
     MisAJour,
+    /// une nouvelle version est publiée, non installée (`appliquer` à false)
+    Disponible,
     AJour,
     HorsLigne,
 }
@@ -235,13 +237,14 @@ pub fn recopier(source: &Path, cible: &Path) -> io::Result<()> {
     Ok(())
 }
 
-/// Vérifie et applique la mise à jour de la copie de production `racine` depuis la publication
+/// Cherche la mise à jour de la copie de production `racine` depuis la publication
 /// « binaires » de `depot` (https://github.com/<compte>/<dépôt>), archive `<nom>-prod-<système>`.
+/// L'installe si `appliquer`, sinon l'annonce seulement (Maj::Disponible).
 /// Ne regarde pas si `racine` est une copie de production : voir `mettre_a_jour`.
 ///
 /// Err : la mise à jour a échoué, l'installation actuelle est intacte (message prêt à afficher,
 /// non écrit par `ecrire`).
-pub fn maj_archive(racine: &Path, depot: &str, nom: &str, ecrire: &dyn Fn(&str)) -> Result<Maj, String> {
+pub fn maj_archive(racine: &Path, depot: &str, nom: &str, appliquer: bool, ecrire: &dyn Fn(&str)) -> Result<Maj, String> {
     let Some(archive) = nom_archive(nom) else {
         ecrire("Pas d'archive publiée pour ce système : mises à jour non vérifiées.");
         return Ok(Maj::AJour);
@@ -257,6 +260,10 @@ pub fn maj_archive(racine: &Path, depot: &str, nom: &str, ecrire: &dyn Fn(&str))
     if a_jour(racine, &publiee) {
         ecrire("À jour.");
         return Ok(Maj::AJour);
+    }
+    if !appliquer {
+        ecrire("Nouvelle version disponible.");
+        return Ok(Maj::Disponible);
     }
     ecrire("Nouvelle version publiée, téléchargement…");
     let ext = if archive.ends_with(".zip") { "zip" } else { "tar.gz" };
@@ -291,7 +298,7 @@ pub fn mettre_a_jour(depot: &str, nom_archive: &str, racine: &Path, ecrire: &dyn
     if !est_copie_prod(racine) {
         return Ok(false);
     }
-    maj_archive(racine, depot, nom_archive, ecrire).map(|m| m == Maj::MisAJour)
+    maj_archive(racine, depot, nom_archive, true, ecrire).map(|m| m == Maj::MisAJour)
 }
 
 #[cfg(test)]
@@ -453,6 +460,9 @@ mod essais {
             (format!("{}{}", CHEMIN, nom), octets),
         ]);
         let depot = format!("{}/compte/outil", adresse);
+        // annoncée seulement : rien ne change
+        assert_eq!(maj_archive(&copie, &depot, "outil", false, &|_| {}), Ok(Maj::Disponible));
+        assert_eq!(fs::read_to_string(copie.join("bin").join("outil")).unwrap(), "1");
         assert_eq!(mettre_a_jour(&depot, "outil", &copie, &|_| {}), Ok(true));
         assert_eq!(fs::read_to_string(copie.join("bin").join("outil")).unwrap(), "2");
         assert_eq!(fs::read_to_string(copie.join("index.html")).unwrap(), "neuf");
