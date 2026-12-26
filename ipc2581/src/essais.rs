@@ -556,6 +556,32 @@ fn tri_des_calques_et_textes() {
     assert_eq!(m["calques"]["Conductor-2"]["s"].as_str(), Some("BOTTOM"));
 }
 
+/// KiCad range ses cercles et ses rectangles de serigraphie dans le dictionnaire utilisateur.
+#[test]
+fn formes_fermees_du_dictionnaire_utilisateur() {
+    let xml = r#"<IPC-2581 revision="C"><Content><DictionaryUser units="MILLIMETER">
+      <EntryUser id="ANNEAU"><UserSpecial><Circle diameter="2"><LineDesc lineWidth="0.2" lineEnd="ROUND"/><FillDesc fillProperty="HOLLOW"/></Circle></UserSpecial></EntryUser>
+      <EntryUser id="PLEIN"><UserSpecial><RectRound upperRight="true" upperLeft="true" lowerRight="false" lowerLeft="true" width="3" height="1" radius="0.1"><LineDesc lineWidth="0.2" lineEnd="ROUND"/></RectRound></UserSpecial></EntryUser>
+      <EntryUser id="NU"><UserSpecial><RectCenter width="3" height="1"/></UserSpecial></EntryUser>
+    </DictionaryUser></Content></IPC-2581>"#;
+    let m = modele(xml, "formes.xml");
+    let rayon = |p: &Json| {
+        let v: Vec<f64> = p.as_liste().unwrap().iter().map(|v| v.as_f64().unwrap()).collect();
+        v.chunks(2).map(|q| q[0].hypot(q[1])).fold((f64::MAX, 0.0f64), |(a, b), r| (a.min(r), b.max(r)))
+    };
+    let plan = |id: &str| m["formesuser"][id]["plans"].as_liste().unwrap()[0].clone();
+    let (a, b) = rayon(&plan("ANNEAU")["o"]);
+    proche(a, 1.1);
+    proche(b, 1.1);
+    let (a, b) = rayon(&plan("ANNEAU")["t"].as_liste().unwrap()[0]);
+    proche(a, 0.9);
+    proche(b, 0.9);
+    let p = plan("PLEIN");
+    assert!(p.get("t").is_none(), "sans HOLLOW, la forme est pleine");
+    assert_eq!(p["o"].as_liste().unwrap().len(), 2 * (3 * 25 + 1), "trois coins arrondis, un droit");
+    assert_eq!(dumps(&plan("NU")["o"]), "[1.5, 0.5, -1.5, 0.5, -1.5, -0.5, 1.5, -0.5]");
+}
+
 fn polygone(lecteur: &IPC2581Parser, xml: &str) -> Vec<Point> {
     let doc = roxmltree::Document::parse(xml).unwrap();
     lecteur.parse_polygon(doc.root_element()).unwrap()

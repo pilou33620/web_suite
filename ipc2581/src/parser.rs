@@ -214,6 +214,21 @@ fn regulier(n: usize, rayon: f64, phase: f64) -> Vec<Point> {
         .collect()
 }
 
+/// Un rectangle l x h centre, chaque coin (haut droit, haut gauche, bas gauche, bas droit) arrondi a
+/// son rayon en `pas` cordes (une seule : un chanfrein) ; un cercle est un carre aux coins pleins.
+fn coins_arrondis(l: f64, h: f64, rayons: [f64; 4], pas: usize) -> Vec<Point> {
+    let mut p = Vec::new();
+    for (i, (sx, sy)) in [(1.0, 1.0), (-1.0, 1.0), (-1.0, -1.0), (1.0, -1.0)].into_iter().enumerate() {
+        let r = rayons[i].min(l / 2.0).min(h / 2.0).max(0.0);
+        for j in 0..=(if r > 0.0 { pas } else { 0 }) {
+            let t = (i as f64 + j as f64 / pas as f64) * PI / 2.0;
+            let (c, s) = if r > 0.0 { (cr::cos(t), cr::sin(t)) } else { (0.0, 0.0) };
+            p.push(Point::new(sx * (l / 2.0 - r) + r * c, sy * (h / 2.0 - r) + r * s));
+        }
+    }
+    p
+}
+
 /// Contour d'un Donut ou d'un Thermal ; r est le rayon INSCRIT
 /// (demi-cote du carre, demi-distance entre plats).
 fn anneau(forme: &str, r: f64) -> Vec<Point> {
@@ -1041,6 +1056,36 @@ impl IPC2581Parser {
                             fill_property: fill_prop,
                         });
                     }
+                }
+            }
+
+            // les formes fermees (cercles et rectangles de la serigraphie de KiCad) : leur surface,
+            // trait compris ; HOLLOW ne garde que le trait
+            for nom in ["Circle", "RectCenter", "Oval", "RectRound", "RectCham"] {
+                for elem in self.iter(entry, nom) {
+                    let f = |cle: &str| Self::safe_float(attr(elem, cle));
+                    let (l, h) = if nom == "Circle" { (f("diameter"), f("diameter")) } else { (f("width"), f("height")) };
+                    let rayon = match nom {
+                        "Circle" | "Oval" => l.min(h) / 2.0,
+                        "RectRound" => f("radius"),
+                        "RectCham" => f("chamfer"),
+                        _ => 0.0,
+                    };
+                    let coins = ["upperRight", "upperLeft", "lowerLeft", "lowerRight"]
+                        .map(|c| if matches!(nom, "RectRound" | "RectCham") && !vrai(elem, c) { 0.0 } else { rayon });
+                    let (e, fill_property) = (self.get_width(elem), self.get_fill_desc(elem));
+                    if !(l + e > 0.0 && h + e > 0.0) {
+                        continue;
+                    }
+                    let pas = if nom == "RectCham" { 1 } else { 24 };
+                    let bord = |e: f64| coins_arrondis(l + e, h + e, coins.map(|r| if r > 0.0 { r + e / 2.0 } else { 0.0 }), pas);
+                    let creux = fill_property == "HOLLOW" && e > 0.0 && l > e && h > e;
+                    user_shape.planes.push(CopperPlane {
+                        layer_name: String::new(),
+                        net_name: String::new(),
+                        contours: vec![Contour { outline: bord(e), cutouts: if creux { vec![bord(-e)] } else { Vec::new() } }],
+                        fill_property,
+                    });
                 }
             }
 
