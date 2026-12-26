@@ -229,6 +229,46 @@ fn coins_arrondis(l: f64, h: f64, rayons: [f64; 4], pas: usize) -> Vec<Point> {
     p
 }
 
+/// Un trait de largeur e aux bouts ronds, ou rien si ses bouts se confondent.
+fn gelule(a: Point, b: Point, e: f64) -> Option<Vec<Point>> {
+    let (dx, dy) = (b.x - a.x, b.y - a.y);
+    let l = dx.hypot(dy);
+    (l > 0.0).then(|| {
+        let (c, s) = (dx / l, dy / l);
+        coins_arrondis(l + e, e, [e / 2.0; 4], 4)
+            .iter()
+            .map(|p| Point::new((a.x + b.x) / 2.0 + p.x * c - p.y * s, (a.y + b.y) / 2.0 + p.x * s + p.y * c))
+            .collect()
+    })
+}
+
+/// La fente que dessine un contour : (longueur, largeur, angle, centre). Son axe est celui de son
+/// plus long cote ; un contour qui n'est ni oblong ni rectangle n'en est pas une.
+fn fente_de(p: &[Point]) -> Option<(f64, f64, f64, Point)> {
+    let cote = |i: usize| (p[(i + 1) % p.len()].x - p[i].x, p[(i + 1) % p.len()].y - p[i].y);
+    let i = (0..p.len()).max_by(|&i, &j| cote(i).0.hypot(cote(i).1).total_cmp(&cote(j).0.hypot(cote(j).1)))?;
+    let (dx, dy) = cote(i);
+    let droit = dx.hypot(dy);
+    if !(droit > 0.0) {
+        return None;
+    }
+    let (c, s) = (dx / droit, dy / droit);
+    let bornes = |f: &dyn Fn(&Point) -> f64| p.iter().map(f).fold((f64::MAX, f64::MIN), |(a, b), v| (a.min(v), b.max(v)));
+    let (u1, u2) = bornes(&|q| q.x * c + q.y * s);
+    let (v1, v2) = bornes(&|q| q.y * c - q.x * s);
+    let (mut l, larg) = (u2 - u1, v2 - v1);
+    let aire = (0..p.len()).map(|i| p[i].x * p[(i + 1) % p.len()].y - p[(i + 1) % p.len()].x * p[i].y).sum::<f64>().abs() / 2.0;
+    let oblong = larg * droit + PI * larg * larg / 4.0;
+    if (droit + larg - l).abs() < 0.1 * larg && (aire - oblong).abs() < 0.05 * oblong {
+        l = droit + larg; // les cordes d'un bout rond n'en touchent pas toujours le sommet
+    } else if (aire - l * larg).abs() > 0.05 * l * larg {
+        return None;
+    }
+    let (u, v) = ((u1 + u2) / 2.0, (v1 + v2) / 2.0);
+    let angle = libm::atan2(dy, dx).to_degrees();
+    Some(if l >= larg { (l, larg, angle, Point::new(u * c - v * s, u * s + v * c)) } else { (larg, l, angle + 90.0, Point::new(u * c - v * s, u * s + v * c)) })
+}
+
 /// Contour d'un Donut ou d'un Thermal ; r est le rayon INSCRIT
 /// (demi-cote du carre, demi-distance entre plats).
 fn anneau(forme: &str, r: f64) -> Vec<Point> {
@@ -1043,6 +1083,22 @@ impl IPC2581Parser {
                     if outline_points.len() >= 3 {
                         let mut contour_data = Contour { outline: outline_points, cutouts: Vec::new() };
                         let fill_prop = self.get_fill_desc(polygon);
+                        // un contour creux n'est que son trait : une gelule par cote
+                        let e = self.get_width(polygon);
+                        if fill_prop == "HOLLOW" && e > 0.0 {
+                            let p = &contour_data.outline;
+                            let contours = (0..p.len())
+                                .filter_map(|i| gelule(p[i], p[(i + 1) % p.len()], e))
+                                .map(|outline| Contour { outline, cutouts: Vec::new() })
+                                .collect();
+                            user_shape.planes.push(CopperPlane {
+                                layer_name: String::new(),
+                                net_name: String::new(),
+                                contours,
+                                fill_property: fill_prop,
+                            });
+                            continue;
+                        }
                         for cutout in self.findall(contour, "Cutout") {
                             let cutout_points = self.parse_polygon(cutout)?;
                             if cutout_points.len() >= 3 {
@@ -1060,7 +1116,7 @@ impl IPC2581Parser {
             }
 
             // les formes fermees (cercles et rectangles de la serigraphie de KiCad) : leur surface,
-            // trait compris ; HOLLOW ne garde que le trait
+            // trait compris, ses coins ronds comme lui ; HOLLOW ne garde que le trait
             for nom in ["Circle", "RectCenter", "Oval", "RectRound", "RectCham"] {
                 for elem in self.iter(entry, nom) {
                     let f = |cle: &str| Self::safe_float(attr(elem, cle));
@@ -1078,7 +1134,7 @@ impl IPC2581Parser {
                         continue;
                     }
                     let pas = if nom == "RectCham" { 1 } else { 24 };
-                    let bord = |e: f64| coins_arrondis(l + e, h + e, coins.map(|r| if r > 0.0 { r + e / 2.0 } else { 0.0 }), pas);
+                    let bord = |e: f64| coins_arrondis(l + e, h + e, coins.map(|r| r + e / 2.0), pas);
                     let creux = fill_property == "HOLLOW" && e > 0.0 && l > e && h > e;
                     user_shape.planes.push(CopperPlane {
                         layer_name: String::new(),
@@ -2201,7 +2257,13 @@ impl IPC2581Parser {
         }
         for outline in self.findall(parent, "Outline") {
             if let Some(poly) = self.find(outline, "Polygon") {
-                self.process_polyline(poly, layer_ref, net_name, xf, Some(outline))?;
+                // KiCad ecrit les lettres d'une police TrueType en <UserSpecial>, contours au
+                // trait d'epaisseur nulle : elles sont pleines, sinon rien ne se verrait
+                if parent.tag_name().name() == "UserSpecial" && self.get_width(outline) <= 0.0 && self.get_width(poly) <= 0.0 {
+                    self.process_contour(outline, layer_ref, net_name, xf)?;
+                } else {
+                    self.process_polyline(poly, layer_ref, net_name, xf, Some(outline))?;
+                }
             }
         }
         for arc in self.findall(parent, "Arc") {
@@ -2431,14 +2493,22 @@ impl IPC2581Parser {
             // LES FENTES (<SlotCavity>, calque ROUT) : Location au centre,
             // Xform pour l'angle, Oval longueur x largeur (width >= height
             // dans la norme ; si l'on a l'inverse, la longueur tourne de 90°).
-            // Une autre forme que l'Oval (un <Outline>) n'est pas lue : la fente
-            // est alors absente, comme avant que les SlotCavity soient lus.
+            // Un <Outline> (KiCad) est ramene a l'oblong qu'il dessine ; une
+            // autre forme n'est pas lue : la fente est alors absente.
             for fente in self.findall(item_set, "SlotCavity") {
                 let Some(loc_node) = self.find(fente, "Location") else { continue };
-                let Some(forme) = self.find(fente, "Oval") else { continue };
-                let mut larg = Self::safe_float(attr(forme, "width"));
-                let mut haut = Self::safe_float(attr(forme, "height"));
                 let mut rot = self.xform(fente).map_or(0.0, |x| x.0);
+                let mut centre = Point::new(Self::safe_float(attr(loc_node, "x")), Self::safe_float(attr(loc_node, "y")));
+                let (mut larg, mut haut) = if let Some(forme) = self.find(fente, "Oval") {
+                    (Self::safe_float(attr(forme, "width")), Self::safe_float(attr(forme, "height")))
+                } else {
+                    let Some(polygone) = self.find(fente, "Outline").and_then(|o| self.find(o, "Polygon")) else { continue };
+                    let Some((l, h, angle, c)) = self.parse_polygon(polygone).ok().and_then(|p| fente_de(&p)) else { continue };
+                    let (co, si) = (cr::cos(radians(rot)), cr::sin(radians(rot)));
+                    centre = Point::new(centre.x + c.x * co - c.y * si, centre.y + c.x * si + c.y * co);
+                    rot += angle;
+                    (l, h)
+                };
                 if haut > larg {
                     (larg, haut, rot) = (haut, larg, rot + 90.0);
                 }
@@ -2446,7 +2516,7 @@ impl IPC2581Parser {
                     continue;
                 }
                 let mut drill = Drill::new(
-                    Point::new(Self::safe_float(attr(loc_node, "x")), Self::safe_float(attr(loc_node, "y"))),
+                    centre,
                     haut,
                     attr_ou(fente, "platingStatus", "UNKNOWN"),
                     padstack_ref,

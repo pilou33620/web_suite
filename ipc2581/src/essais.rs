@@ -563,6 +563,8 @@ fn formes_fermees_du_dictionnaire_utilisateur() {
       <EntryUser id="ANNEAU"><UserSpecial><Circle diameter="2"><LineDesc lineWidth="0.2" lineEnd="ROUND"/><FillDesc fillProperty="HOLLOW"/></Circle></UserSpecial></EntryUser>
       <EntryUser id="PLEIN"><UserSpecial><RectRound upperRight="true" upperLeft="true" lowerRight="false" lowerLeft="true" width="3" height="1" radius="0.1"><LineDesc lineWidth="0.2" lineEnd="ROUND"/></RectRound></UserSpecial></EntryUser>
       <EntryUser id="NU"><UserSpecial><RectCenter width="3" height="1"/></UserSpecial></EntryUser>
+      <EntryUser id="TRAIT"><UserSpecial><Contour><Polygon><PolyBegin x="0" y="0"/><PolyStepSegment x="4" y="0"/><PolyStepSegment x="0" y="3"/><PolyStepSegment x="0" y="0"/>
+        <LineDesc lineWidth="0.2" lineEnd="ROUND"/><FillDesc fillProperty="HOLLOW"/></Polygon></Contour></UserSpecial></EntryUser>
     </DictionaryUser></Content></IPC-2581>"#;
     let m = modele(xml, "formes.xml");
     let rayon = |p: &Json| {
@@ -578,8 +580,63 @@ fn formes_fermees_du_dictionnaire_utilisateur() {
     proche(b, 0.9);
     let p = plan("PLEIN");
     assert!(p.get("t").is_none(), "sans HOLLOW, la forme est pleine");
-    assert_eq!(p["o"].as_liste().unwrap().len(), 2 * (3 * 25 + 1), "trois coins arrondis, un droit");
+    assert_eq!(p["o"].as_liste().unwrap().len(), 2 * 4 * 25, "le trait arrondit aussi le coin droit");
+    assert_eq!(m["formesuser"]["TRAIT"]["plans"].as_liste().unwrap().len(), 3, "un contour creux : un trait par cote");
     assert_eq!(dumps(&plan("NU")["o"]), "[1.5, 0.5, -1.5, 0.5, -1.5, -0.5, 1.5, -0.5]");
+}
+
+/// Une lettre TrueType de KiCad : un contour au trait nul, dans un <UserSpecial>, est plein.
+#[test]
+fn lettre_en_contour_au_trait_nul() {
+    let plans = |largeur: &str| {
+        let xml = variante(
+            "    <LayerFeature layerRef=\"Hole1-2\">",
+            &format!(
+                r#"    <LayerFeature layerRef="LETTRES"><Set geometryUsage="TEXT"><Features><Location x="0" y="0"/><UserSpecial><Outline><Polygon><PolyBegin x="1" y="1"/><PolyStepSegment x="2" y="1"/><PolyStepSegment x="1" y="2"/><PolyStepSegment x="1" y="1"/></Polygon><LineDesc lineWidth="{largeur}" lineEnd="ROUND"/></Outline></UserSpecial></Features></Set></LayerFeature>
+    <LayerFeature layerRef="Hole1-2">"#
+            ),
+        );
+        let d = IPC2581Parser::new("l.xml", false).parse(xml.as_bytes()).unwrap();
+        d.nets.values().flat_map(|n| &n.copper_planes).filter(|p| p.layer_name == "LETTRES").count()
+    };
+    assert_eq!((plans("0"), plans("0.1")), (1, 0));
+}
+
+/// KiCad donne une fente par son contour, bouts ronds en cordes qui n'en touchent pas le sommet.
+#[test]
+fn fente_donnee_par_son_contour() {
+    let fente = |points: &str| {
+        variante(
+            "    <LayerFeature layerRef=\"Hole1-2\">",
+            &format!(
+                r#"    <LayerFeature layerRef="Hole1-2"><Set><SlotCavity name="F" platingStatus="PLATED"><Location x="10" y="20"/><Outline><Polygon>{points}</Polygon></Outline></SlotCavity></Set></LayerFeature>
+    <LayerFeature layerRef="Hole1-2">"#
+            ),
+        )
+    };
+    let suite = |p: &[(f64, f64)]| {
+        p.iter()
+            .enumerate()
+            .map(|(i, (x, y))| format!(r#"<{} x="{x}" y="{y}"/>"#, if i == 0 { "PolyBegin" } else { "PolyStepSegment" }))
+            .collect::<String>()
+    };
+    // 1 x 3,6, vertical, neuf cordes par bout
+    let mut p = Vec::new();
+    for (sens, y) in [(1.0, 1.3), (-1.0, -1.3)] {
+        for k in 0..=9 {
+            let t = std::f64::consts::PI * k as f64 / 9.0;
+            p.push((sens * 0.5 * t.cos(), y + sens * 0.5 * t.sin()));
+        }
+    }
+    let fentes = |xml: &str| -> Vec<Json> { modele(xml, "f.xml")["percages"].as_liste().unwrap().iter().filter(|t| t.get("l").is_some()).cloned().collect() };
+    let l = fentes(&fente(&suite(&p)));
+    assert_eq!(l.len(), 1);
+    for (cle, attendu) in [("x", 10.0), ("y", 20.0), ("d", 1.0), ("l", 3.6)] {
+        proche(l[0][cle].as_f64().unwrap(), attendu);
+    }
+    proche(l[0]["r"].as_f64().unwrap() % 180.0, 90.0);
+    // un triangle n'est pas une fente
+    assert!(fentes(&fente(&suite(&[(0.0, 0.0), (3.0, 0.0), (0.0, 3.0)]))).is_empty());
 }
 
 fn polygone(lecteur: &IPC2581Parser, xml: &str) -> Vec<Point> {
